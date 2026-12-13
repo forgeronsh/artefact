@@ -20,7 +20,7 @@ quickapp is an engine you deploy to your own Cloudflare account in one command: 
 4. **Realtime natively**: every snapshot subscription is live over WebSocket (Durable Objects, hibernation API); presence and ephemeral messages (`room`) for apps several people open.
 5. **MCP server** (remote, OAuth) with few, broad tools: apps (create, write files, publish, versions, rollback, preview, logs), data (get, list, query, write), schema and rules, capabilities, templates, plus resources (instructions per app) so any MCP client, Claude first, operates the instance in autonomy.
 6. **HTTP API and ingestion**: tokens with scopes, a webhook/ingestion endpoint per app (iOS shortcuts, smart scale, bank CSV), so data arrives without the assistant.
-7. **A hub interface from day one**: the owner's home for their apps, their accesses, tokens, versions and previews. Sober, Linear-like layout (rail, sidebar, list rows that open a detail panel, breadcrumbs), Forgeron UI visual language (near black, film grain, pixel type, ember accent; light theme Atelier).
+7. **A hub interface from day one**: the owner's home for their apps, their accesses, tokens, versions and previews. Sober, Linear-like layout (rail, sidebar, list rows that open a detail panel, breadcrumbs), Forgeron UI visual language (near black, film grain, pixel type, neutral accent with no orange; light theme Atelier).
 8. **Installable as a mobile web app** (PWA): manifest, icons, offline shell, add to home screen; each app can also be installed on its own.
 9. **Scheduled jobs**: an app or the assistant schedules work (Cron Triggers, Durable Object alarms), such as the evening report.
 10. **AI inside apps**: the `sample` capability, routed to the owner's model key (Anthropic API) or Workers AI.
