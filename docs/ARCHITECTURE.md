@@ -12,10 +12,10 @@ artefact hosts **artefacts**, typed by a **kind** ([`concept.md`](concept.md), [
 
 | Generic in v1 | Meaning |
 | --- | --- |
-| D1 `artefacts` with `kind`, `kind_version`, `space_id`, `folder_id` | The registry stores artefacts; an app is a row with `kind = "app"`. One implicit space; folders unused by the hub in v1 |
-| `ArtefactStore` | The one Durable Object class, one per artefact with records or data (an app's `db` in v1) |
+| D1 `artefacts` with `kind`, `kind_version`, `space_id`, `folder_id` | The registry stores artefacts; an app is a row with `kind = "app"`. v1 has the admin's personal space with its folder tree; organisation and shared spaces come with people ([DEC-0014](decisions/DEC-0014-spaces-and-tree.md)) |
+| `ArtefactStore` | The one Durable Object class, one per artefact: its file map, records or data (an app's `db` in v1) and its change history |
 | `<slug>.<base>` | Every artefact has its own origin, whatever its kind; in this document `<app>` is an app's slug |
-| `versions.type` | `files` (draft and publish) in v1; `checkpoint` for records and text kinds later |
+| `history` in the `ArtefactStore` | One live state and an append-only history of changes for every content model; no versions, drafts or publish ([DEC-0013](decisions/DEC-0013-change-history-not-versions.md)) |
 | MCP `artefact_*`, `files_*`, `data_*` | Generic and content-model tools; kind tools come with kinds ([`mcp.md`](mcp.md#4-tools)) |
 | `actor`, `on_behalf_of`, `session` on every change | Agents are principals; every change is attributed ([DEC-0008](decisions/DEC-0008-agents-are-principals.md)) |
 | Kind interface | Model, schema, views, agent tools, exports; `app` implements it ([DEC-0009](decisions/DEC-0009-kinds-are-plugins.md)). Later kinds are `packages/kind-<id>` with a viewer bundle served at `/_artefact/kinds/<id>/<version>/` on the artefact's origin |
@@ -35,9 +35,9 @@ flowchart LR
   subgraph CF["Owner's Cloudflare account"]
     W["Worker `artefact` (Hono)<br/>routing by host: hub · app · API · MCP · OAuth · ingest"]
     subgraph DO["Durable Objects"]
-      AS["ArtefactStore, one per app<br/>SQLite: documents, change feed,<br/>subscriptions, jobs, logs<br/>WebSockets (hibernation)"]
+      AS["ArtefactStore, one per app<br/>SQLite: file map, documents, history,<br/>subscriptions, jobs, logs<br/>WebSockets (hibernation)"]
     end
-    D1[("D1 `artefact-registry`<br/>artefacts, versions, grants,<br/>tokens, sessions, audit")]
+    D1[("D1 `artefact-registry`<br/>artefacts, members, spaces, folders,<br/>grants, tokens, sessions, audit")]
     R2[("R2 `artefact-files`<br/>app files by content hash,<br/>assets, raw ingests, exports")]
     KV[("KV `OAUTH_KV`<br/>OAuth grants (library storage)")]
     AIB["Anthropic API (owner key)<br/>or Workers AI binding"]
@@ -62,10 +62,10 @@ One deployable, one Durable Object class, three storage bindings. Everything an 
 | Worker `artefact` | Workers (Paid plan assumed, $5 per month) | The only entry point: routing, auth, serving files, API, MCP, OAuth |
 | `ArtefactStore` | Durable Objects with SQLite storage | One strongly consistent store per app, the WebSocket hub for its viewers, its job timer (DEC-0001, DEC-0004) |
 | `artefact-registry` | D1 | What spans apps: the registry, tokens, sessions, audit. Read by the hub in lists and filters and by the CLI (DEC-0001) |
-| `artefact-files` | R2 | Immutable file contents by hash, uploaded assets, raw ingestion payloads, data exports |
+| `artefact-files` | R2 | Immutable file contents by hash (the live files and every past file the history refers to), uploaded assets, raw ingestion payloads, data exports |
 | `OAUTH_KV` | Workers KV | Required by `@cloudflare/workers-oauth-provider` for its grants and tokens; nothing else uses it |
 | Static assets | Workers Static Assets | The built hub (Vite) and the built in-page SDK, served by the same Worker |
-| Cron Triggers | Workers | Instance housekeeping only (garbage collection, expiry, change-feed pruning); app jobs use alarms |
+| Cron Triggers | Workers | Instance housekeeping only (garbage collection, expiry, repair of file map copies); app jobs use alarms |
 | `AI` (optional) | Workers AI | Fallback model for `sample` when the owner has no Anthropic key |
 | `BROWSER` (optional) | Browser Rendering | Screenshots for the MCP `preview` tool; the tool works without it (URL and logs only) |
 
@@ -78,15 +78,13 @@ artefact needs a **base domain** on a zone of the owner's Cloudflare account, fo
 | Host | What answers |
 | --- | --- |
 | `<base>` | The hub, the HTTP API, the MCP endpoint, OAuth, passkey sign-in, ingestion |
-| `<app>.<base>` | The app, at its served version |
-| `v<n>--<app>.<base>` | Version `n` of the app, immutable (preview URL) |
-| `draft--<app>.<base>` | The app's draft, the files not yet published |
+| `<app>.<base>` | The app, in its live state: one origin per artefact |
 
-An app name is `[a-z0-9-]{2,32}`, never contains `--`, and is not one of the reserved names (`hub`, `www`, `api`, `mcp`, `in`, `auth`, `draft`), as `sdk.md` §4 says. All three app hosts are **one label** under the base, so one wildcard certificate covers them.
+There are no version or draft hosts: an artefact has one live state and a history of changes ([DEC-0013](decisions/DEC-0013-change-history-not-versions.md)). An app name is `[a-z0-9-]{2,32}`, never contains `--` (kept reserved), and is not one of the reserved names (`hub`, `www`, `api`, `mcp`, `in`, `auth`, `draft`), as `sdk.md` §4 says. App hosts are **one label** under the base, so one wildcard certificate covers them.
 
-Version and draft hosts read and write the **same data** as the served version, as artifact versions do. When opened through the MCP `preview` tool they are read-only by default (writes reject `read_only`, see `sdk.md` §2), so an agent's preview of untested code cannot damage the owner's data.
+When opened through the MCP `preview` tool the app runs read-only by default (writes reject `read_only`, see `sdk.md` §2), so an agent's screenshot cannot damage the owner's data.
 
-**Certificates (UNVERIFIED)**: Cloudflare's Universal SSL covers the apex and one level of subdomain of a zone. With `<base>` = the zone apex (`example-apps.net`), `*.example-apps.net` is covered for free. With `<base>` = a subdomain of a zone (`q.example.com`), the apps are two levels deep (`lifeos.q.example.com`) and need a certificate for `*.q.example.com` (Advanced Certificate Manager or Total TLS, a paid option). The CLI recommends a dedicated domain and refuses neither.
+**Certificates** (checked, [research note](research/holding-artefacts.md) §4.4): Cloudflare's Universal SSL covers the apex and one level of subdomain of a zone. With `<base>` = the zone apex (`example-apps.net`), `*.example-apps.net` is covered for free. With `<base>` = a subdomain of a zone (`q.example.com`), the apps are two levels deep (`lifeos.q.example.com`) and need a certificate for `*.q.example.com` (Advanced Certificate Manager or Total TLS, a paid option). The CLI recommends a dedicated domain and refuses neither.
 
 **No custom domain**: on `artefact.<account>.workers.dev` there are no wildcard subdomains. artefact then runs in **path mode** (`/a/<app>/`, called trial mode in `sdk.md`), with each app served as an opaque origin through a CSP sandbox, and the features that need a real origin are off: offline cache, per-app install, per-app cookies. Path mode is for a first trial; DEC-0002 explains the trade.
 
@@ -97,7 +95,7 @@ The Worker routes on the `Host` header first, then on the path. The Hono app is 
 | Host | Path | Method | What it does | Auth |
 | --- | --- | --- | --- | --- |
 | base | `/`, `/*` (no match below) | GET | Hub SPA from static assets (`index.html` fallback) | none for the shell; the SPA calls the API |
-| base | `/api/v1/*` | all | HTTP API (contract routes): apps, files, versions, data, rules, jobs, hooks, tokens, settings | owner session (hub) or API token |
+| base | `/api/v1/*` | all | HTTP API (contract routes): apps, files, history, spaces, folders, data, rules, jobs, hooks, tokens, settings | owner session (hub) or API token |
 | base | `/api/v1/hooks/:app/:hook` | POST | Ingestion: JSON, form or CSV into a collection | token scoped to that hook |
 | base | `/mcp` | POST, GET | MCP, Streamable HTTP transport | OAuth 2.1 bearer |
 | base | `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | GET, POST | OAuth 2.1 authorization server (`workers-oauth-provider`), dynamic client registration ([`mcp.md`](mcp.md) §2) | owner session on `/oauth/authorize` |
@@ -111,15 +109,15 @@ The Worker routes on the `Host` header first, then on the path. The Hono app is 
 | app | `/_blob/<id>`, `/_artefact/blobs` | GET, POST | The `assets` capability: read and upload (R2), the artifact URL shape for reads | app session + grant |
 | app | `/_artefact/callback` | GET | End of the sign-in hand-off from the hub; sets the app session cookie | one-time code |
 | app | `/_artefact/manifest.webmanifest`, `/_artefact/sw.js`, `/_artefact/icon-*.png` | GET | Per-app PWA, generated from `artefact.json` | none |
-| app | `/*` | GET | The app's files from the version this host serves; `index.html` gets the SDK injected | app session for `index.html`, none for other files (see below) |
+| app | `/*` | GET | The app's live files; `index.html` gets the SDK injected | app session for `index.html`, none for other files (see below) |
 
-Requests to `/_artefact/ws` are upgraded by the Worker after auth, then forwarded to the `ArtefactStore` stub with `fetch`: the Durable Object accepts the socket with the Hibernation API. Every other call to an `ArtefactStore` (API, MCP, jobs, hub) is a **Durable Object RPC** method call (`stub.query(...)`, `stub.write(...)`), typed by the contract.
+Requests to `/_artefact/ws` are upgraded by the Worker after auth, then forwarded to the `ArtefactStore` stub with `fetch`: the Durable Object accepts the socket with the Hibernation API. Every other call to an `ArtefactStore` (API, MCP, jobs, hub) is a **Durable Object RPC** method call (`stub.query(...)`, `stub.write(...)`), typed by the contract. Only an exception's message crosses RPC, so store methods never throw for expected failures: they return `{ error: { code, message } }` as a value, which the Worker maps to the contract's error codes (spike S1).
 
 ### Durable Object classes
 
 | Class | Instance key | Holds | Notes |
 | --- | --- | --- | --- |
-| `ArtefactStore` | `idFromName(artefactId)` (the app's stable id, not its slug, so a rename keeps the data) | Documents, change feed, subscriptions of open sockets, presence, leases, jobs and their runs, app log, idempotency keys | SQLite storage backend (`new_sqlite_classes` in the migration). One alarm, set to the next due job or housekeeping |
+| `ArtefactStore` | `idFromName(artefactId)` (the app's stable id, not its slug, so a rename or a move keeps the data) | File map, documents, history, subscriptions of open sockets, presence, leases, jobs and their runs, app log, idempotency keys | SQLite storage backend (`new_sqlite_classes` in the migration). One alarm, set to the next due job or housekeeping |
 
 There is deliberately one class. The room (presence and ephemeral messages) lives in the same object as the data, so a page needs one socket. If room traffic ever crowds the data path, a `Room` class keyed by `(artefactId, roomName)` splits off without changing the wire protocol.
 
@@ -158,7 +156,7 @@ artefact/
 | Path | Role | Runs on | Depends on |
 | --- | --- | --- | --- |
 | `apps/worker` | Routing, auth, file serving, API, MCP endpoint, OAuth, `ArtefactStore`, cron handler | workerd | `contract`, `core`, `mcp`, `hono`, `@cloudflare/workers-oauth-provider` |
-| `apps/hub` | The owner's interface: apps, versions, previews, data browser, grants, tokens, jobs, hooks, settings | browser | `contract` (typed client), `@forgeron/ui`, `react` |
+| `apps/hub` | The owner's interface: spaces and folders, artefacts, history, previews, data browser, grants, tokens, jobs, hooks, settings | browser | `contract` (typed client), `@forgeron/ui`, `react` |
 | `packages/contract` | The one contract: HTTP routes as data (`defineRoute`, as in StackForge's `platform-contract`), WebSocket messages, `artefact.json` schema, error codes, capability TypeScript types | neutral | `zod` only |
 | `packages/core` | Logic both the Durable Object and the page need: path grammar, rule evaluation, query matching and ordering, snapshot diffing, cron expression parsing | neutral, no `node:*`, no DOM | `contract` (types) |
 | `packages/sdk` | The in-page runtime: `use(name)`, the `db`, `room`, `sample`, `user`, `assets`, `downloads` namespaces, socket and offline cache | browser | `contract` (types), `core` |
@@ -200,7 +198,7 @@ sequenceDiagram
   W->>D: redeem code, create app session
   W->>B: Set-Cookie __Host-q_app (host-only), 302 to /
   B->>W: GET / (app session)
-  W->>D: app by slug → served version, file map, grants (cached in isolate)
+  W->>D: app by slug → head, live file map, grants (cached in isolate)
   W->>R: GET files/<sha256 of index.html>
   W->>B: index.html with SDK script injected, CSP headers
   B->>W: GET /_artefact/runtime/<version>.js, other files (immutable, cached)
@@ -208,7 +206,7 @@ sequenceDiagram
   W->>B: 101, socket held by ArtefactStore
 ```
 
-- **Files** are read from R2 by content hash (`files/<sha256>`). The version's file map is in D1 and cached in the isolate's memory keyed by `(artefactId, version)`, which never changes once published. Responses for files other than `index.html` carry `Cache-Control: public, max-age=31536000, immutable` on version hosts and a short `max-age` with an `ETag` (the hash) on the served host.
+- **Files** are read from R2 by content hash (`files/<sha256>`). The live file map is held by the `ArtefactStore`, copied to D1 `artefacts.files` after each change, and cached in the isolate's memory keyed by `(artefactId, head)`. Responses for files other than `index.html` carry a short `max-age` with an `ETag` (the hash); the file contents themselves never change under a hash.
 - **Non-HTML files are served without a session**: they are code and static assets, like StackForge's views (D-016). Data never travels in a file. An app that must keep a file private puts it in `assets`, which checks the session.
 - **SDK injection**: the Worker inserts `<script src="/_artefact/runtime/<version>.js"></script>` as the first child of `<head>` with `HTMLRewriter`, a classic synchronous script, so that `window.artefact` and `window.claude` exist before any script of the app runs. LifeOS tests `window.claude && window.claude.use` synchronously at load; this keeps it working unchanged.
 
@@ -223,18 +221,25 @@ Each app runs on its own origin (`<app>.<base>`) as a top-level page, and inside
 What the shared registrable domain implies, and how it is handled:
 
 - App hosts and the hub are **same-site**. `SameSite` cookies do not separate them. So the hub's session cookie is host-only (`__Host-q_session`, no `Domain` attribute), every state-changing hub route checks `Origin` equals the base origin and requires `Content-Type: application/json`, and the API sends no CORS headers to app origins.
-- App sessions are host-only cookies too (`__Host-q_app`), one per app host; a version host and the draft host get their own after the same hand-off.
+- App sessions are host-only cookies too (`__Host-q_app`), one per app host.
 - A dedicated base domain (not a subdomain of the owner's main site) keeps apps away from cookies the owner's other sites set with `Domain=example.com`. The CLI says so.
 
 Response headers on an app's `index.html`:
 
 | Header | Value (default) | Why |
 | --- | --- | --- |
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; style-src 'self' 'unsafe-inline' <same CDNs> https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self'; frame-ancestors <base>; base-uri 'none'; form-action 'self'` | Buildless apps load libraries from CDNs, like artifacts. `connect-src 'self'` stops an app (or injected content in it) from sending data anywhere but its own origin |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://esm.sh; style-src 'self' 'unsafe-inline' <same CDNs> https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: <granted image hosts>; media-src 'self' blob: data:; connect-src 'self'; frame-ancestors <base>; base-uri 'none'; form-action 'self'` | Buildless apps load libraries from CDNs, like artifacts. `connect-src 'self'` and an `img-src` without `https:` stop an app (or injected content in it) from sending data anywhere but its own origin; remote images need hosts granted in `artefact.json`. CSP is defence in depth; the real boundary is what the page can read ([research note](research/holding-artefacts.md) §5.2) |
 | `Cross-Origin-Opener-Policy` | `same-origin` | No window handle across apps |
 | `Referrer-Policy` | `no-referrer` | |
 | `Permissions-Policy` | camera, microphone, geolocation off unless granted | Granted per app by the `media` and `geolocation` capabilities (later) |
 | `X-Content-Type-Options` | `nosniff` | |
+
+Further rules on app hosts ([research note](research/holding-artefacts.md) §5):
+
+- **Service workers**: a request carrying `Service-Worker: script` is refused with 403 for any path other than `/_artefact/sw.js`, so an app (or injected code) cannot register its own worker that would outlive a restore and intercept `/_artefact/*`.
+- **CDN scripts are pinned when a page is saved**: a `files_write` whose HTML loads an allowlisted CDN script without an exact version and an `integrity` attribute is refused, and the error gives the exact URL and SRI hash to use. The instance copies each pinned script into R2 by hash for the offline cache. A later CDN compromise cannot change a saved page.
+- **The page is never rewritten**: the Worker serves the stored bytes plus the one injected runtime `<script>`, nothing else (not even `<title>`, which Claude's server rewrites). "Served = stored + one tag" is a test of the Worker (spike S1).
+- `Cross-Origin-Resource-Policy: same-origin` on `/_artefact/*` responses; no COEP by default.
 
 `connect-src` widens only through the `net` capability: `artefact.json` lists hosts, the owner grants them in the hub, and the CSP then names them. This is the one place where artefact diverges from artifacts by adding, not removing, power; it is a recorded capability with a grant.
 
@@ -265,16 +270,17 @@ Levels and rules are those of the artifact `db` (see [`data-model.md`](data-mode
 
 ### MCP: OAuth 2.1 with `workers-oauth-provider`
 
-`@cloudflare/workers-oauth-provider` wraps the Worker's default export. It serves `/oauth/token`, `/oauth/register` (dynamic client registration, which Claude and other MCP clients use) and the metadata documents, and calls our handler for `/oauth/authorize` and for every request with a valid bearer token on the API route it protects (`/mcp`). It stores grants and hashed tokens in KV (`OAUTH_KV`), which is why artefact has a KV namespace.
+`@cloudflare/workers-oauth-provider` wraps the Worker's default export. It serves `/oauth/token`, Client ID Metadata Document resolution, `/oauth/register` (dynamic client registration, deprecated, for older clients) and the metadata documents, and calls our handler for `/oauth/authorize` and for every request with a valid bearer token on the API route it protects (`/mcp`). It stores grants and hashed tokens in KV (`OAUTH_KV`), which is why artefact has a KV namespace.
 
 - `/oauth/authorize` shows the consent page in the hub's style. It requires the owner session (passkey). The owner sees the scopes requested (sensitive ones marked, untickable) and chooses all apps or some apps. The choice becomes the grant's `props`, which the library passes to the MCP handler on every call.
 - Access tokens are short-lived (1 hour) with refresh tokens; revoking a client in the hub deletes its grant through the library's API.
-- The MCP handler is stateless Streamable HTTP. Whether to use `@modelcontextprotocol/sdk` with a fetch transport or Cloudflare's `agents` package (`createMcpHandler`) is open; both exist, their exact current APIs are **UNVERIFIED**. No MCP session state is needed: every tool call is a self-contained request.
+- The MCP handler follows the stateless `2026-07-28` revision with `createMcpHandler` from the official TypeScript SDK (an isolated server per request); `McpAgent` is deprecated. No MCP session state: every tool call is a self-contained request, and agent sessions are keyed by grant and idle gaps ([`mcp.md`](mcp.md) §1).
+- `workers-oauth-provider` 1.x with `OAuthResourceServer` and Client ID Metadata Documents enabled; dynamic client registration stays for older clients (deprecated by the spec). Scopes are checked in artefact's code: the library advertises `requiredScopes` but does not enforce them.
 
 ### API tokens
 
 - Created in the hub or by the CLI; shown once. Format `q_<26 chars id>_<32 bytes base64url secret>`; D1 stores the id, `SHA-256(secret)`, name, scopes, expiry, last use.
-- Scopes are those of MCP grants ([`mcp.md`](mcp.md) §2: `artefacts:read`, `artefacts:write`, `artefacts:publish`, `data:read`, `data:write`, `rules:write`, `jobs:write`, `notify:send`, `tokens:write`), restricted to a list of apps, plus the level the token writes at (never `owner`). A hook token carries only `hooks:<app>/<hook>`.
+- Scopes are those of MCP grants ([`mcp.md`](mcp.md) §2: `artefacts:read`, `artefacts:write`, `data:read`, `data:write`, `rules:write`, `jobs:write`, `notify:send`, `tokens:write`), restricted to a list of apps, plus the level the token writes at (never `owner`). A hook token carries only `hooks:<app>/<hook>`.
 - Checked by the Worker with an isolate-local cache of 60 s; revocation is effective within that window.
 
 ### Capability grants
@@ -294,7 +300,7 @@ An app declares capabilities in `artefact.json` (versioned with its files). Some
 | Hooks | (server side) | yes | Opens an ingestion endpoint |
 | Jobs | (server side) | yes, for `sample` and `http` jobs | Runs work without a viewer |
 
-Publishing a version that declares a new capability succeeds; the MCP `publish` result lists the capabilities waiting for the owner, and the hub shows them on the app. Rollback restores the earlier `artefact.json` and with it the earlier rules; grants stay recorded and apply again if a later version declares the capability.
+Writing an `artefact.json` that declares a new capability succeeds; the `files_write` result lists the capabilities waiting for the owner, and the hub shows them on the app. Restoring an earlier `artefact.json` from the history restores the earlier rules with it; grants stay recorded and apply again whenever the manifest declares the capability.
 
 ## Capabilities in the page
 
@@ -304,12 +310,12 @@ The page calls `await artefact.use(name)` (or `await claude.use(name)`, the same
 
 ## MCP
 
-The MCP server is specified in [`mcp.md`](mcp.md), which is authoritative for tool names, inputs and outputs. In short: Streamable HTTP at `<base>/mcp`, stateless by default, nineteen tools (`guide`, `artefacts_list`, `artefact_create`, `files_write`, `file_read`, `artefact_publish`, `artefact_versions`, `artefact_rollback`, `artefact_preview`, `artefact_logs`, `data_get`, `data_list`, `data_query`, `data_write`, `rules_set`, `capabilities_set`, `template_install`, `jobs_schedule`, `tokens_create`) and resources (`artefact://guide`, `artefact://apps/{app}/instructions.md`, the manifest, inferred collection schemas).
+The MCP server is specified in [`mcp.md`](mcp.md), which is authoritative for tool names, inputs and outputs. In short: Streamable HTTP at `<base>/mcp`, stateless (revision `2026-07-28`), twenty-four tools (`guide`, `artefacts_list`, `artefact_create`, `files_write`, `file_read`, `artefact_history`, `artefact_restore`, `artefact_move`, `artefact_preview`, `artefact_logs`, `data_get`, `data_list`, `data_query`, `data_write`, `data_str_replace`, `rules_set`, `capabilities_set`, `template_install`, `jobs_schedule`, `tokens_create`, `spaces_list`, `folders_list`, `folder_create`, `folder_update`) and resources (`artefact://guide`, `artefact://apps/{app}/instructions.md`, the manifest, inferred collection schemas).
 
 What the architecture adds:
 
 - `packages/mcp` defines the tools against a narrow port (`ArtefactsPort`, `DataPort`, `JobsPort`, `TokensPort`) that `apps/worker` implements with the registry and `ArtefactStore` RPC; the package never imports the Worker.
-- File writes go to the app's **draft** (version `0` in D1, its files in R2 by hash); `artefact_publish` freezes it into version `n + 1`.
+- File writes are live at once: `ArtefactStore.writeFiles` checks `baseChange`, validates the manifest, writes contents to R2 by hash, updates the file map, appends a history entry with the diff, and refreshes D1's copy. `artefact_history` and `artefact_restore` read and replay that history.
 - `artefact_preview` renders a screenshot with Browser Rendering when the `BROWSER` binding exists, and otherwise returns the URL and the logs the runtime reported.
 - `data_write` is `ArtefactStore.write` with `ifVersion` required on existing documents, so open pages update live (see [`realtime.md`](realtime.md#writes-from-mcp-and-the-api)).
 
@@ -336,7 +342,7 @@ An iOS shortcut posts `{"kg": 72.4}` to `/api/v1/hooks/lifeos/weight`; a bank ex
 | Kind | Mechanism | Used for |
 | --- | --- | --- |
 | App jobs | The `ArtefactStore`'s single **alarm**, set to the earliest `next_run` of its jobs | The evening report, a daily reset, a weekly summary |
-| Instance housekeeping | **Cron Triggers** declared in `wrangler.jsonc` (one schedule, hourly) | R2 garbage collection, expired sessions and tokens, change-feed pruning, usage roll-up |
+| Instance housekeeping | **Cron Triggers** declared in `wrangler.jsonc` (one schedule, hourly) | R2 garbage collection, expired sessions and tokens, repair of D1 file map copies, usage roll-up |
 
 Cron Triggers are fixed at deploy time, so they cannot carry user-defined schedules; alarms can be set at run time, one per object, which is enough when the object keeps its own job table. Alarms are retried by the platform on failure (with backoff; the exact retry policy is **UNVERIFIED**), so a job must be safe to run twice: each run has an id derived from `(job, scheduled time)` and writes with it as idempotency key.
 
@@ -352,7 +358,7 @@ Schedules are cron expressions with an IANA time zone (`0 21 * * *`, `Europe/Par
 
 ## AI: the `sample` capability
 
-- **Routing**: the Worker's `/_artefact/sample` (and job runs) call the Anthropic Messages API with the owner's key (`ANTHROPIC_API_KEY`, a Worker secret), streaming. With no key and the `AI` binding present, they call Workers AI; the model per tier is a setting.
+- **Routing**: the Worker's `/_artefact/sample` (and job runs) call the Anthropic Messages API with the owner's key (`ANTHROPIC_API_KEY`, a Worker secret), streaming. The stream is sent with `Content-Encoding: identity` (or as SSE): otherwise the runtime compresses `text/plain` for browsers that send `Accept-Encoding: gzip` and the whole answer arrives in one chunk; test it with a browser, not curl (spike S1). With no key and the `AI` binding present, they call Workers AI; the model per tier is a setting.
 - **Tiers**: `quick`, `default`, `complex` map to model ids in the instance settings; an explicit `model` from the page is honoured only if it is in the allowed list, as artifacts do (`modelApplied` reports what ran).
 - **Tools**: `opts.tools` run in the page. The SDK runs the loop: the server returns tool calls, the SDK executes the page functions and sends the results back. The server never runs app code.
 - **Budget and limits**: per app, a daily token budget (setting) and a rate limit; over budget, calls reject `rate_limited`. Usage is recorded per app per day in D1 and shown in the hub.
@@ -360,9 +366,9 @@ Schedules are cron expressions with an IANA time zone (`0 21 * * *`, `Europe/Par
 
 ## PWA
 
-- **Hub**: `manifest.webmanifest`, icons, and a service worker that caches the shell (Vite build output) and serves it offline; data screens say they are offline.
-- **Each app**: `/_artefact/manifest.webmanifest` is generated from `artefact.json` (`name`, `short_name`, `icon`, `theme_color`, `start_url: "/"`, `display: "standalone"`), and the Worker injects the `<link rel="manifest">` with the SDK. `/_artefact/sw.js` is served with `Service-Worker-Allowed: /` and registered by the SDK at scope `/`. It precaches the served version's file list (the file map is the precache manifest, hashes as revisions) and serves the app shell offline; data offline is the SDK's IndexedDB cache ([`realtime.md`](realtime.md#offline-cache-in-the-page)).
-- A new version is picked up on the next visit: the service worker compares the served version and refreshes its cache; the page gets a `artefact:update` event it may show.
+- **Hub**: `manifest.webmanifest`, icons, and a service worker that caches the shell (Vite build output) and serves it offline; data screens say they are offline. The hub shows each artefact's history and each space's audit; it has no dedicated Agents section, since agents' actions appear in history, audit and presence ([DEC-0014](decisions/DEC-0014-spaces-and-tree.md)).
+- **Each app**: `/_artefact/manifest.webmanifest` is generated from `artefact.json` (`name`, `short_name`, `icon`, `theme_color`, `start_url: "/"`, `display: "standalone"`), and the Worker injects the `<link rel="manifest">` with the SDK. `/_artefact/sw.js` is served with `Service-Worker-Allowed: /` and registered by the SDK at scope `/`. It precaches the live file list (the file map is the precache manifest, hashes as revisions) and serves the app shell offline; data offline is the SDK's IndexedDB cache ([`realtime.md`](realtime.md#offline-cache-in-the-page)).
+- A change to the files is picked up on the next visit: the service worker compares the head change and refreshes its cache; an open page gets an `artefact:update` event it may show.
 - iOS installs a home-screen web app per origin, which is why each app has its own. Push notifications are not in v1.
 
 ## Hosting modes
@@ -375,16 +381,16 @@ Schedules are cron expressions with an IANA time zone (`0 21 * * *`, `Europe/Par
 | Domain | asked interactively; writes `routes` (`<base>/*`, `*.<base>/*` with `zone_name`) and creates the `*` DNS record through the Cloudflare API | path mode until a domain is added | `localhost:8787` for the hub, `<app>.localhost:8787` for apps (browsers resolve `*.localhost` to loopback; Safari's behaviour **UNVERIFIED**) |
 | Updates | `bunx artefact deploy` again: applies D1 migrations, deploys the new Worker; Durable Object schemas migrate on first access | redeploy from the forked repository | |
 
-`artefact deploy` is a thin layer over wrangler: it checks the plan (Durable Objects with SQLite are assumed available on Workers Paid; Free plan support is **UNVERIFIED**), creates what is missing, sets `SETUP_CODE_HASH` and `SESSION_SECRET`, asks for the optional `ANTHROPIC_API_KEY`, deploys, prints the setup URL. Wildcard routes need a proxied wildcard DNS record, which wrangler does not create for routes (it does for custom domains, which do not accept wildcards): hence the API call, with a token limited to DNS on that zone, used once and not stored.
+`artefact deploy` is a thin layer over wrangler: it checks the plan (Durable Objects with SQLite are assumed available on Workers Paid; Free plan support is **UNVERIFIED**), creates what is missing, sets `SETUP_CODE_HASH` and `SESSION_SECRET`, asks for the optional `ANTHROPIC_API_KEY`, deploys, prints the setup URL. Wildcard routes need a proxied wildcard DNS record, which wrangler does not create for routes, and Workers Custom Domains reject wildcards (checked, [research note](research/holding-artefacts.md) §4.4): hence a `*.<base>/*` route plus a proxied `*` record created through the API call, with a token limited to DNS on that zone, used once and not stored.
 
-Nothing leaves the owner's account: no telemetry, no call home. `artefact export` writes every app's files and data as JSON plus files into a folder or an R2 object.
+Nothing leaves the owner's account: no telemetry, no call home. `artefact export` writes every app's files, data and history as JSON plus files into a folder or an R2 object.
 
 ## Build order
 
 1. **Contract and core**: path grammar, rules, query matching, `artefact.json` schema, wire messages. Fully testable without workerd.
-2. **`ArtefactStore` and the socket**: documents, writes with versions, change feed, subscriptions, the SDK's `db` against it, LifeOS running locally on `lifeos.localhost`. The proof that matters.
-3. **Files and versions**: R2 by hash, draft, publish, rollback, version hosts, SDK injection, CSP.
-4. **Owner auth and the hub shell**: passkey, sessions, app hand-off, hub lists (apps, versions, previews).
+2. **`ArtefactStore` and the socket**: documents, writes with per-document versions, history, subscriptions, the SDK's `db` against it, LifeOS running locally on `lifeos.localhost`. The proof that matters.
+3. **Files and history**: R2 by hash, live file map, history with diffs, restore, SDK injection, CSP.
+4. **Owner auth and the hub shell**: passkey, sessions, app hand-off, personal space and folders, hub lists (artefacts, history, previews).
 5. **MCP with OAuth**: the tools above; Claude builds and edits an app end to end.
 6. **Tokens and ingestion**, then **jobs**, then **`sample`**, then **PWA**, then **`room`**.
 7. **`bunx artefact deploy`** and the button, tested on a fresh account.
@@ -393,8 +399,8 @@ Nothing leaves the owner's account: no telemetry, no call home. `artefact export
 
 | Question | Blocks | Known state |
 | --- | --- | --- |
-| Exact Durable Object limits in December 2026: SQLite size per object, WebSocket message size, attachment size, connections per object | step 2 | Figures in [`data-model.md`](data-model.md#limits) and [`realtime.md`](realtime.md#limits-and-costs) are marked UNVERIFIED; measure in the spike |
-| MCP server library on Workers (`@modelcontextprotocol/sdk` transport vs `agents`) | step 5 | Both exist; pick the one with stateless Streamable HTTP and the smallest bundle |
+| Durable Object limits | step 2 | Checked in the [research note](research/holding-artefacts.md) §4.1: 10 GB SQLite per object (Paid), 8 MB per row, 32 MiB per received WebSocket message, 16 KiB attachment, 10 tags fixed at accept, 32,768 hibernatable sockets. Outgoing message size still to measure |
+| MCP server library on Workers | step 5 | Resolved: `createMcpHandler` from the official SDK, stateless revision `2026-07-28`; spike the CIMD flow with Claude ([research note](research/holding-artefacts.md) §6.2) |
 | WebAuthn library in workerd | step 4 | `@simplewebauthn/server` expected to work; spike |
 | Free plan | deploy | Assume Workers Paid; document what breaks on Free once measured |
 | Guests (share links, levels for other people) | after v1 | The rules language already has the levels; the principal and the invitation flow are missing |

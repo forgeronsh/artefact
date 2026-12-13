@@ -5,10 +5,12 @@ status = "proposed"
 kind = "architecture"
 review_if = "per-app PWA and offline are dropped, or Cloudflare offers wildcard hostnames on workers.dev"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Partly superseded by [DEC-0013](DEC-0013-change-history-not-versions.md)**: there are no versions or drafts, so the version hosts (`v<n>--<app>.<base>`) and the draft host (`draft--<app>.<base>`) are dropped. Each artefact has exactly one origin, `<slug>.<base>`. The rest of this decision stands.
 
 ## Context
 

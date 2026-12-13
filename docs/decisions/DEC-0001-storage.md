@@ -5,10 +5,12 @@ status = "proposed"
 kind = "architecture"
 review_if = "an app needs more than about 1 GiB or a few hundred concurrent sockets, or queries across apps become a product feature"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Amended by [DEC-0013](DEC-0013-change-history-not-versions.md)**: there are no versions. The registry keeps no `versions` table; the `ArtefactStore` holds the live file map and the append-only change history (kept, not pruned), and D1 holds a copy of the live file map for serving. Storage choices are otherwise unchanged.
 
 ## Context
 

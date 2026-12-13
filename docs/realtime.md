@@ -15,7 +15,7 @@ sequenceDiagram
   P->>C: read cached snapshots of the 27 queries
   C-->>P: deliver with fromCache: true
   P->>W: GET /_artefact/ws (Upgrade, app session cookie)
-  W->>W: check session, app, version
+  W->>W: check session, app
   W->>S: fetch(request) with principal header
   S->>S: acceptWebSocket(ws, [conn, "room:main"]), store attachment
   S-->>P: hello { conn, seq, serverTime }
@@ -27,7 +27,7 @@ sequenceDiagram
   P->>P: deliver with fromCache: false
   Note over S: socket idle: the object may hibernate
   P->>S: write { req: 9, ops: [set meals/m_77] }
-  S->>S: rules, transaction, version+1, changes seq 831
+  S->>S: rules, transaction, version+1, history seq 831
   S-->>P: ack { req: 9, seq: 831, versions }
   S-->>P: changes { sub: 4, seq: 831, ops: [put m_77] } (to every matching socket)
 ```
@@ -51,7 +51,7 @@ JSON text frames, one message per frame, schemas in `packages/contract` (`wire.t
 | client | `room.emit` | `room`, `topic`, `data` | Ephemeral message |
 | server | `room.peers` | `room`, `peers` (conn, user, state, `you`, `kind`) | Full peer list on join and on every change |
 | server | `room.msg` | `room`, `topic`, `data`, `from` | Ephemeral message from another socket |
-| server | `version` | `n` | A new version of the app is served ([below](#writes-from-mcp-and-the-api)) |
+| server | `files` | `change` | The app's files changed; `change` is the new head ([below](#writes-from-mcp-and-the-api)) |
 | client/server | `ping` / `pong` | | Keepalive, answered by the runtime without waking the object (auto-response) |
 
 ### Subscriptions by query
@@ -59,9 +59,9 @@ JSON text frames, one message per frame, schemas in `packages/contract` (`wire.t
 A subscription is a document path or a query (`collection`, `where`, `orderBy`, `limit`), as in the artifact `db`. The `ArtefactStore`:
 
 1. Validates it with `packages/core` (grammar, filter limits). An invalid one gets `error` at once, as the artifact's error callback does.
-2. Stores it in the `subscriptions` table (`conn_id`, `sub_id`, `spec`, `cursor`), so it survives hibernation. Only `conn_id` and the principal (a few hundred bytes) go in the socket's attachment (`serializeAttachment`, size limit believed 2 KB, **UNVERIFIED**): 27 queries would not fit there, a table does.
+2. Stores it in the `subscriptions` table (`conn_id`, `sub_id`, `spec`, `cursor`), so it survives hibernation. Only `conn_id` and the principal (a few hundred bytes) go in the socket's attachment (`serializeAttachment`, limit 16 KiB, checked in the [research note](research/holding-artefacts.md) §4.1): subscriptions stay in a table so they survive hibernation by construction.
 3. Answers with a resume (`changes`) or a `snapshot` ([below](#reconnection-and-resume)).
-4. Keeps, in memory, an index from collection path to the subscriptions that watch it. After a hibernation wake, the index is rebuilt lazily from the table on the first write.
+4. Fans out by reading the `subscriptions` table for the collections a write touched and matching sockets by the `conn_id` in their attachment. No in-memory index: spike S1 showed the table alone works and survives hibernation by construction; add an index only if a measurement asks for it.
 
 ### Diffs
 
@@ -79,7 +79,7 @@ One write call produces at most one `changes` message per subscription, with all
 
 ### Versions
 
-Every delivered document carries its `version`. The page keeps it for each document; the page shows it on snapshots (see `sdk.md`) and an optional page `ifVersion` uses it. `seq` (store-wide, from the `changes` table) is the cursor; `version` (per document) is the concurrency token. They are different numbers on purpose.
+Every delivered document carries its `version`. The page keeps it for each document; the page shows it on snapshots (see `sdk.md`) and an optional page `ifVersion` uses it. `seq` (store-wide, from the `history` table) is the cursor; `version` (per document) is the concurrency token. They are different numbers on purpose.
 
 ### Latency compensation
 
@@ -91,8 +91,8 @@ The SDK reconnects with exponential backoff (0.5 s to 30 s, with jitter) on clos
 
 ```mermaid
 flowchart TD
-  A["sub { since: s }"] --> B{"s >= oldest seq<br/>kept in changes?"}
-  B -- yes --> C["select changes where seq > s<br/>and collection matches"]
+  A["sub { since: s }"] --> B{"since given and<br/>s ≤ current seq?"}
+  B -- yes --> C["select history where seq > s<br/>and collection matches"]
   C --> D{"how many?"}
   D -- "≤ 500" --> E["send changes:<br/>current body of each changed doc,<br/>remove for deleted or hidden"]
   D -- "> 500" --> F["send snapshot"]
@@ -101,10 +101,10 @@ flowchart TD
   F --> G
 ```
 
-- The feed keeps 7 days or 50,000 changes ([`data-model.md`](data-model.md#event)). A tablet left closed for a month gets a full snapshot, which for LifeOS-sized collections (hundreds of documents) is a few hundred kB.
+- The history is kept ([`data-model.md`](data-model.md#history-artefactstore-history)), so resume works after any absence; a tablet left closed for a month with more than 500 matching changes gets a full snapshot instead, which for LifeOS-sized collections (hundreds of documents) is a few hundred kB.
 - Resume sends the **current** body of each changed document, not every intermediate state: a document changed ten times while offline arrives once.
 - For a window (orderBy plus limit), resume is always a `snapshot`: membership of a window cannot be derived from the feed cheaply.
-- A changed rule (new served version) or a revoked grant ends affected subscriptions with `revoked`, and the store closes sockets whose session is no longer valid (it is told by the Worker on publish and on session revocation, through RPC).
+- A changed rule (a write of `artefact.json`) or a revoked grant ends affected subscriptions with `revoked`, and the store closes sockets whose session is no longer valid (it applies rule changes itself, and is told of session revocation by the Worker through RPC).
 - If the socket cannot be opened at all, the SDK falls back to polling `GET /_artefact/snap` every 30 seconds in the foreground (the artifact runtime does the same, "periodic refresh about 30 s"), with the same callbacks.
 
 ## Offline cache in the page
@@ -126,7 +126,7 @@ On an app's own origin (not in path mode), the SDK keeps an IndexedDB database p
 
 The `room` capability copies the artifact's: `emit(topic, data)`, `on(topic, fn)`, `presence(patch)`, `onPeers(fn)`, `join(name)` returning a room with the same calls and `leave()`. Nothing persists; messages may drop; late joiners get presence, not past messages.
 
-- **Where**: in the same `ArtefactStore`, over the same socket. A room is a socket tag (`room:<name>`) given at `acceptWebSocket` or on `room.join`. Fan-out uses `getWebSockets("room:<name>")`, which works after hibernation. Tags are fixed at accept time (**UNVERIFIED**); if so, joining a room later is tracked in the attachment and the `subscriptions` table instead, and fan-out filters `getWebSockets()`.
+- **Where**: in the same `ArtefactStore`, over the same socket. The default room is a socket tag (`room:main`) given at `acceptWebSocket`; fan-out uses `getWebSockets("room:main")`, which works after hibernation. Tags are fixed at accept time, at most 10 per socket of 256 characters (checked, [research note](research/holding-artefacts.md) §4.1), so joining a room later is tracked in the attachment and the `subscriptions` table, and fan-out filters `getWebSockets()`.
 - **Presence state** is kept in the socket's attachment when small (under 1 KB), otherwise in an in-memory map restored as empty after a wake (clients resend presence on `hello`). Presence is no authority: it is what the page said.
 - **Topics**: as in the artifact, event topics are open to `admin` and up by default; `artefact.json` opens a topic to `interact` (`{ room: { topics: { move: "interact" } } }`). `view` never emits.
 - **Agents**: an MCP client can `emit` to a room through the API (`POST /api/v1/apps/:app/room/:room/emit`) with `kind: "agent"`, which is how the assistant could nudge an open page. Not a v1 priority.
@@ -144,10 +144,10 @@ For one owner, the numbers are small; they matter only to show that nothing grow
 | Outbound messages per write | at most one per (socket, subscription) touched | |
 | Room message | one send per socket in the room | |
 
-Cost model (Cloudflare pricing as published in 2025; current figures **UNVERIFIED**):
+Cost model (Cloudflare pricing, checked in the [research note](research/holding-artefacts.md) §4.1; SQLite storage is billed since January 7, 2026):
 
 - Workers Paid, $5 per month, includes 1 million Durable Object requests and 400,000 GB-s of duration per month.
-- With the Hibernation API, an idle socket does not bill duration. Incoming WebSocket messages count as requests at a 20:1 ratio (20 messages are billed as one request). Outgoing messages are not billed as requests (**UNVERIFIED**).
+- With the Hibernation API, an idle socket does not bill duration. Incoming WebSocket messages count as requests at a 20:1 ratio (20 messages are billed as one request). Outgoing messages are not billed. Received WebSocket messages may be up to 32 MiB; large snapshots are still chunked because the outgoing limit is not stated.
 - `ping` is answered by `setWebSocketAutoResponse` without waking the object, so keepalives cost nothing.
 - LifeOS estimate: 3 devices, 27 subscriptions each, 300 writes a day: about 10,000 incoming messages a month (500 billed requests) and a few minutes of duration. Far inside the included amounts.
 - A page left open on a wall display: one socket, hibernated between writes, no cost while idle.
@@ -172,9 +172,9 @@ sequenceDiagram
   W-->>AI: result
 ```
 
-There is one write path. An MCP write, an API call, an ingestion hook, a job and a page write all end in `ArtefactStore.write`, so every open page updates within one round trip of the commit, and the change feed records who wrote (`actor`: the grant, token, hook or job id). The hub shows recent changes per app from the same feed.
+There is one write path. An MCP write, an API call, an ingestion hook, a job and a page write all end in `ArtefactStore.write`, so every open page updates within one round trip of the commit, and the history records who wrote (`actor`, `on_behalf_of`: the agent and its person, the token, hook or job) with the field-level patch. The hub shows the history per app and per space from the same table.
 
-Publishing a new version is not a data change: the Worker tells the store (RPC `versionChanged`), which sends a `version` message on every socket. The SDK fires `artefact:update` on `window`; the page decides whether to reload. Rules from the new manifest apply to the next call, and subscriptions the new rules hide end with `revoked`, as in the artifact ("the rules in force are those of the version readers are served").
+A file change goes through the same store (`writeFiles`), which records it in the history and sends a `files` message on every socket. The SDK fires `artefact:update` on `window`; the page decides whether to reload. Rules from a changed manifest apply to the next call, and subscriptions the new rules hide end with `revoked`, as in the artifact ("the rules in force are those readers are served"). There is no publish step: the change is live when the write returns ([DEC-0013](decisions/DEC-0013-change-history-not-versions.md)).
 
 ## Testing
 

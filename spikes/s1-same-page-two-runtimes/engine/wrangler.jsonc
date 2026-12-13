@@ -1,0 +1,9 @@
+{
+  "name": "s1-engine",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-12",
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "ArtefactStore" }] },
+  "rules": [{ "type": "Text", "globs": ["**/*.client.js"], "fallthrough": false }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ArtefactStore"] }],
+  // No ANTHROPIC_API_KEY var: sample answers with a deterministic stub stream.
+}

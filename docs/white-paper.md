@@ -4,7 +4,7 @@ December 13, 2026 · Ely Delva · Working draft
 
 ## Summary
 
-artefact is an engine you deploy to your own Cloudflare account in one command. It is a place where you keep artefacts, connect any agent that can work on them, and work on them with other people. An artefact has a kind: an app, a document, a slide deck, a database, a whiteboard, a dashboard. The first version does apps only: it hosts small HTML apps, the data they keep and the live link between their viewers, and exposes an MCP server through which an AI assistant builds, edits, previews and operates them. A hub, installable on a phone, shows the artefacts, their versions, their data and who can reach them.
+artefact is an engine you deploy to your own Cloudflare account in one command. It is a place where you keep artefacts, connect any agent that can work on them, and work on them with other people. An artefact has a kind: an app, a document, a slide deck, a database, a whiteboard, a dashboard. The first version does apps only: it hosts small HTML apps, the data they keep and the live link between their viewers, and exposes an MCP server through which an AI assistant builds, edits, previews and operates them. A hub, installable on a phone, shows the artefacts in their spaces and folders, their history of changes, their data and who can reach them.
 
 The bet: more and more of what a person owns (their tools, their notes, their decks, their trackers) will be made with agents, one artefact at a time. What that work needs is not one more app. It needs a place to live: a host, a store, realtime, an AI key, a way in from the outside, people to share with, and a contract that any agent already knows how to use.
 
@@ -26,8 +26,8 @@ Three things to remember:
 
 Give each person an engine they own, shaped like artifacts:
 
-- **An artefact is typed.** Its kind fixes its content format, its viewer, the tools agents use on it, its exports and how concurrent edits merge. Three content models cover every kind: files with drafts and published versions, records with per-record versions, and a CRDT for rich text.
-- **An app is a folder of files**, mostly one `index.html`, plus a small manifest naming the capabilities it uses. Every publish is an immutable version with its own preview URL.
+- **An artefact is typed.** Its kind fixes its content format, its viewer, the tools agents use on it, its exports and how concurrent edits merge. Three content models cover every kind: files, records with per-record concurrency checks, and a CRDT for rich text. Each has one live state and an append-only history of changes; there are no versions.
+- **An app is a folder of files**, mostly one `index.html`, plus a small manifest naming the capabilities it uses. Every change is live at once and recorded with its diff, and can be undone in one call.
 - **Data is documents with rules**, read and written by pages, agents and the outside world through the same operations, live on every open page.
 - **Everything is reachable three ways**: from the page (SDK), from agents (MCP), from the outside (HTTP API and ingestion webhooks).
 - **Agents and people work side by side**: roles, presence, comments and history treat them the same way, with agents always marked.

@@ -35,10 +35,10 @@ This document is the contract between a page and the artefact instance that serv
 
 | Concept        | Definition                                                                                                                                                      |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Instance**   | One artefact deployment on one Cloudflare account, with one owner. One base domain (`example.com`).                                                              |
+| **Instance**   | One artefact deployment on one Cloudflare account, with its members and an administrator (the owner in v1). One base domain (`example.com`).                    |
 | **App**        | An artefact of kind `app`: a named set of files (`index.html` first, `artefact.json` beside it) with its own data, rules and jobs. Name `[a-z0-9-]`, 2 to 32 characters. |
-| **Draft**      | The one mutable working copy of an app's files. The assistant writes here.                                                                                     |
-| **Version**    | An immutable snapshot of the draft, numbered `1, 2, 3…`. Exactly one version is **live**; every version keeps its own preview URL.                            |
+| **Live state** | The app's current files. There are no drafts or versions: every write is live at once ([DEC-0013](decisions/DEC-0013-change-history-not-versions.md)).          |
+| **Change**     | One entry of the app's history (`chg_…`): who changed what, with the diff. Any change can be undone, as a new change.                                         |
 | **Capability** | A named namespace the page asks for (`db`, `room`, `sample`…). Declared in `artefact.json`; absent from it means `use()` resolves `null`.                        |
 | **Collection** | Odd-length path (`habits`, `boards/b1/columns`). Holds documents. Not created explicitly.                                                                     |
 | **Document**   | Even-length path (`habits/h1`). A JSON object with a server-assigned `version` (integer, starts at 1).                                                         |
@@ -67,9 +67,7 @@ Every app is served from **its own origin**, top level, not in an iframe:
 
 ```text
 https://example.com/                 hub (or hub.example.com, see below)
-https://habits.example.com/          app "habits", live version
-https://v7--habits.example.com/      app "habits", version 7 (preview)
-https://draft--habits.example.com/   app "habits", current draft (preview)
+https://habits.example.com/          app "habits", its one origin, always the live state
 https://habits.example.com/_artefact/  reserved: runtime script, WebSocket, auth, blobs, manifest
 ```
 
@@ -81,11 +79,11 @@ Why its own origin (a divergence: artifacts run in a sandboxed iframe under clau
 
 Requirements and fallback:
 
-- Per-app origins need a domain on Cloudflare with a proxied wildcard DNS record (`*.example.com`) and a Worker route `*.example.com/*`. Cloudflare's free Universal SSL certificate covers the apex and one level of subdomains, so `v7--habits.example.com` (one level, `--` as separator) is covered and `v7.habits.example.com` (two levels) would not be.
+- Per-app origins need a domain on Cloudflare with a proxied wildcard DNS record (`*.example.com`) and a Worker route `*.example.com/*`. Cloudflare's free Universal SSL certificate covers the apex and one level of subdomains, so `habits.example.com` (one level) is covered and `habits.apps.example.com` (two levels) would not be.
 - On `*.workers.dev` alone there are no wildcard subdomains. artefact then serves apps under paths (`/a/habits/`) on one origin: **trial mode**. In trial mode every app shares the hub's origin and therefore its trust; `artefact deploy` says so and the hub shows a banner. It is not the supported way to run several apps.
-- Preview origins (`vN--`, `draft--`) read and write the **same data** as the live version, as artifact versions do. `artefact_preview` opens them read-only by default (mcp.md §4.9); a page sees `artefact.app.readonly === true` and every write rejects `read_only`.
+- There are no preview origins. `artefact_preview` opens the app's own origin read-only by default (mcp.md §4.9); a page sees `artefact.app.readonly === true` and every write rejects `read_only`.
 
-The instance's Worker serves each HTML file of a version and inserts, as the first child of `<head>`, one `<script src="/_artefact/runtime/1.x.y.js">` (Workers `HTMLRewriter`). A page that wants to place it itself sets `"inject": false` in its manifest and includes `/_artefact/runtime.js`.
+The instance's Worker serves each HTML file of the app and inserts, as the first child of `<head>`, one `<script src="/_artefact/runtime/1.x.y.js">` (Workers `HTMLRewriter`). It changes nothing else in the page, not even `<title>` (Claude's server keeps `<title>` in sync with the artifact's title; artefact does not): served bytes = stored bytes + one tag. A page that wants to place it itself sets `"inject": false` in its manifest and includes `/_artefact/runtime.js`.
 
 ## 3. The global: `artefact.use(name)`
 
@@ -98,12 +96,11 @@ interface Artefact {
   /** What the page is running as. */
   readonly app: {
     name: string;
-    version: number | "draft";
-    live: boolean;      // true on <app>.example.com
+    change: string;     // id of the last change to the files this page was served from
     readonly: boolean;  // true when opened read-only (previews by default)
     standalone: boolean; // launched from the home screen
   };
-  /** Runtime events: "online", "offline", "update" (a newer version is live), "signedout". */
+  /** Runtime events: "online", "offline", "update" (the app's files changed since this page loaded), "signedout". */
   on(event: "online" | "offline" | "update" | "signedout", fn: () => void): () => void;
 }
 ```
@@ -202,13 +199,13 @@ if (!db) {
 | `logs`         | `{ errors: boolean }`                  | `{ errors: true }` | Report page errors to the app's log (§14).                                                             |
 | `pwa`          | object, [pwa.md](pwa.md) §3            | derived        | Manifest fields of the installed app.                                                                       |
 
-Validation happens at `artefact_publish`: an invalid manifest refuses the publish with every error listed (path, message). The draft may hold an invalid manifest; its preview then serves with no capability and a banner.
+Validation happens on every write that touches `artefact.json`: an invalid manifest refuses the whole write with every error listed (path, message), so the live manifest is always valid.
 
 `collections.<c>.schema`, when present, is enforced on every write from every interface (page, MCP, API, hooks, jobs): a write that does not validate rejects `invalid_argument` naming the field. Without a schema a collection accepts any JSON object within the limits. Schema support is a subset of JSON Schema 2020-12 (`type`, `properties`, `required`, `enum`, `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`, `items`, `additionalProperties`); the exact subset is an open question.
 
 `collections.<c>.indexes` declares fields the store indexes, so that `where` and `orderBy` on them do not scan. Queries on undeclared fields still work, under the scan limit (§5.6).
 
-Changing the manifest is like changing any file: write the draft, publish. A capability added, removed or narrowed takes effect for pages from the next version that goes live; rules apply from the next call after it goes live.
+Changing the manifest is like changing any file: the write is live at once and recorded in the history. A capability added, removed or narrowed takes effect for pages from their next load (open pages get the `update` event); rules apply from the next call.
 
 ## 5. `db`
 
@@ -401,7 +398,7 @@ The runtime keeps, per app origin, in IndexedDB:
 | Queued write fails after a reload             | The promise is gone: `db.onSyncError(fn)` receives `{ path, op, code, message }`. Register it at start.                  |
 | A queued write without `ifVersion` replays    | It overwrites whatever another device wrote meanwhile. Use `ifVersion` or field operators where it matters.             |
 
-`metadata.fromCache: true` never means "nothing stored". Starter data is written by the assistant after publish, never by the page on load.
+`metadata.fromCache: true` never means "nothing stored". Starter data is written by the assistant after the page exists, never by the page on load.
 
 A listener's `error` callback receives at most one terminal error (`invalid_argument`, `resource_exhausted`, `revoked`), after which it is dead. Transient disconnections are handled inside the runtime and never reach `error`. Subscribe once per document or query, never from render code; at most 64 active listeners per page.
 
@@ -464,7 +461,7 @@ sport.collection("sessions").where("date", ">=", monday).onSnapshot((s) => rende
 | `data/users/...` can never be exported.                                                                                                                               |
 | Imported listeners are live and cached like local ones and count against the 64-listener budget.                                                                     |
 | Batches never span apps.                                                                                                                                              |
-| If the exporting app is deleted, or drops the export, imported listeners end with `revoked` and `get()` rejects `revoked`. Publishing an app whose import points nowhere is refused. |
+| If the exporting app is deleted, or drops the export, imported listeners end with `revoked` and `get()` rejects `revoked`. Writing an `artefact.json` whose import points nowhere is refused. |
 
 ### 5.10 Limits
 
@@ -537,6 +534,8 @@ type Profile = { id: string; name: string; avatar: string | null }; // name "" i
 ## 8. `sample`
 
 Asks the instance's model. Same call shape as artifacts; routed to the owner's configuration instead of claude.ai.
+
+The instance streams the answer with `Content-Encoding: identity` (or as server-sent events), so `onText` gets text as it arrives in browsers that ask for gzip (spike S1, [ARCHITECTURE.md](ARCHITECTURE.md#ai-the-sample-capability)).
 
 Declaration: `"sample": {}`; options `{ "images": true, "modelTier": "default", "dailyTokens": 200000 }`, where `modelTier` is the highest tier the page may ask for and `dailyTokens` a per-app budget (default set in the hub).
 
@@ -778,7 +777,7 @@ Like artifacts, a page runs against a **runtime contract** with a version. artef
 | `MINOR`  | Something is added (a capability, an option, a code). Old pages keep working.                           |
 | `PATCH`  | A fix that changes no documented behaviour.                                                             |
 
-- `artefact.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), `artefact_publish` refuses with `RUNTIME_UNSUPPORTED`.
+- `artefact.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), a write of that `artefact.json` is refused with `RUNTIME_UNSUPPORTED`.
 - An instance serves the current major and the previous one for at least 12 months after a new major ships. A page on a dropped major is served without capabilities and with a banner; `artefacts_list` flags it.
 - `artefact.version.runtime` is the exact runtime served, `artefact.version.contract` the `MAJOR.MINOR` it implements.
 - The runtime script URL carries its version (`/_artefact/runtime/1.2.3.js`) and is cached immutably; the HTML is not cached by the CDN, so a runtime update reaches pages on their next load.
@@ -813,7 +812,7 @@ Run an app folder in a browser:
 ```bash
 bunx artefact dev ./habits            # serves the folder with the mock runtime injected, http://localhost:5173
 bunx artefact dev ./habits --seed seed.json --as interact --offline-after 10s
-bunx artefact dev ./habits --remote   # same folder, against the instance's draft (needs `artefact login`)
+bunx artefact dev ./habits --remote   # same folder against the instance: each save writes the live app, one history entry per save (needs `artefact login`)
 ```
 
 `artefact dev` reads `artefact.json`, serves the files, injects the mock instead of `/_artefact/runtime`, and opens a side panel: documents (editable), listeners, room peers (add a fake peer), sample calls (stub answers), jobs (run now), and switches for offline, latency, level and denied capabilities.

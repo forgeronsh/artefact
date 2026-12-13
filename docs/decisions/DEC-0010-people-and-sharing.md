@@ -5,10 +5,12 @@ status = "proposed"
 kind = "security"
 review_if = "a second owner per instance or groups of people are needed"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0014"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Amended by [DEC-0014](DEC-0014-spaces-and-tree.md)**: an instance has members (`admin` or `member`); spaces are `personal`, `organisation` or `shared` and have members with roles instead of a single default role; space membership gives access to the artefacts in the space; per-artefact sharing beyond the space stays. The effective role rule is unchanged.
 
 ## Context
 

@@ -4,6 +4,8 @@
 
 The PWA is artefact's mobile app (brief, "will not do": no native app). This document says what can be installed, how the instance generates the manifest and icons, what the service worker caches and what it leaves to the runtime, how sign-in survives installation, and what iOS does not allow.
 
+In this document, "version" means the app's live file set as of a change (its head change id). There are no published versions or preview hosts ([DEC-0013](decisions/DEC-0013-change-history-not-versions.md)); "a new version goes live" means "the files change".
+
 Confidence marks: **[sure]** documented by the vendor or long-standing behaviour; **[likely]** widely reported, not re-checked for this document; **UNVERIFIED** to test before relying on it.
 
 ## Contents
@@ -26,9 +28,8 @@ Confidence marks: **[sure]** documented by the vendor or long-standing behaviour
 
 | Origin                         | Installable | Why                                                                                     |
 | ------------------------------ | ----------- | --------------------------------------------------------------------------------------- |
-| `https://example.com/` (hub)   | yes         | The owner's home: apps, versions, tokens, previews.                                     |
+| `https://example.com/` (hub)   | yes         | The owner's home: spaces, artefacts, history, tokens, previews.                        |
 | `https://<app>.example.com/`   | yes         | Each app is its own origin (sdk.md §2), so its own manifest, icon and service worker scope. Installing "Habits" puts a Habits icon on the home screen. |
-| `https://v<N>--<app>…`, `draft--<app>…` | no | Previews: no manifest link, no service worker, `Cache-Control: no-store` on HTML. An installed preview would freeze a test version on a phone. |
 | Trial mode (`/a/<app>/` on `workers.dev`) | hub only | Apps share one origin, so only one manifest scope makes sense. Apps open inside the hub. |
 
 A manifest's identity and a service worker's scope are both bound to the origin [sure], which is the main reason apps get their own origin rather than a path.
@@ -97,11 +98,11 @@ Served at `/_artefact/manifest.webmanifest` on each app origin, generated per li
 | `shortcuts`               | `shortcuts`           | absent                                     | Long-press menu on Android and desktop Chromium [sure]; not supported on iOS [likely].   |
 | `lang`                    | `lang`                | the entry HTML's `lang`                    |                                                                                           |
 
-The manifest is regenerated on every publish that changes the `pwa` section or the icon. Installed apps pick up name and icon changes on their platform's schedule: Chromium on Android checks the manifest periodically and may ask the user to confirm an icon or name change [likely]; iOS keeps the name and icon chosen at install until the app is removed and added again [likely].
+The manifest is regenerated on every change that touches the `pwa` section or the icon. Installed apps pick up name and icon changes on their platform's schedule: Chromium on Android checks the manifest periodically and may ask the user to confirm an icon or name change [likely]; iOS keeps the name and icon chosen at install until the app is removed and added again [likely].
 
 ## 4. Icons
 
-The app gives one source, `pwa.icon`: an SVG (preferred) or a PNG of at least 512 × 512, among its files. At publish, the instance derives:
+The app gives one source, `pwa.icon`: an SVG (preferred) or a PNG of at least 512 × 512, among its files. When the icon changes, the instance derives:
 
 | File                      | Size      | Use                                                                                                     |
 | ------------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
@@ -111,7 +112,7 @@ The app gives one source, `pwa.icon`: an SVG (preferred) or a PNG of at least 51
 | `apple-180.png`           | 180       | `apple-touch-icon`. Opaque, over `background_color`: iOS does not show transparency well on home-screen icons [likely]. iOS still requires PNG here, not SVG [likely]. |
 | `favicon.svg`, `favicon-32.png` | 32  | Browser tab.                                                                                            |
 
-Rasterizing an SVG needs a renderer. Proposal: **resvg compiled to WebAssembly**, run in the Worker at publish time, results stored in R2 under the version. To check before deciding: the WASM module's size against the Worker script size limit of the owner's plan (a few MB compressed on Free, more on Paid; verify the current figures), and CPU time per publish. Alternatives if it does not fit:
+Rasterizing an SVG needs a renderer. Proposal: **resvg compiled to WebAssembly**, run in the Worker when the icon changes, results stored in R2 by hash. To check before deciding: the WASM module's size against the Worker script size limit of the owner's plan (a few MB compressed on Free, more on Paid; verify the current figures), and CPU time per publish. Alternatives if it does not fit:
 
 - the hub rasterizes in the owner's browser (canvas) when it shows a new version, and uploads the PNGs;
 - the assistant provides the PNGs as files (`pwa.icons` with explicit sizes), which also lets a designer control every size.
@@ -132,7 +133,7 @@ The service worker makes the **shell** available offline. **Data** is not its jo
 | `/_artefact/manifest.webmanifest`, icons             | Precached with the version.                                                                                  |
 | `/_blob/<id>` (assets)                               | Cache first, runtime cache capped at 100 MB, least recently used out: an asset id never changes content.    |
 | `/_artefact/api/*`, auth, `/_artefact/ws`            | Never cached. (A WebSocket is not interceptable by a service worker anyway [sure].)                        |
-| Cross-origin scripts and styles (CDN libraries)      | Stale-while-revalidate, only for hosts listed in `pwa.cache.hosts`; by default the hosts of `<script src>` and `<link rel=stylesheet>` found in the version's HTML at publish. |
+| Cross-origin scripts and styles (CDN libraries)      | Stale-while-revalidate, only for hosts listed in `pwa.cache.hosts`; by default the hosts of `<script src>` and `<link rel=stylesheet>` found in the HTML when it is saved. |
 | Anything else                                        | Network only.                                                                                                |
 
 Cross-origin caching has a cost: a response fetched without CORS is opaque, the service worker cannot check its status, and Chromium counts each opaque response against the quota with a large padding [likely]. The `guide` therefore tells assistants to **vendor libraries into the app's files** (an ES module copied into the version) when the app must work offline; CDN imports stay fine for online-only apps.
@@ -141,7 +142,7 @@ Cross-origin caching has a cost: a response fetched without CORS is opaque, the 
 
 - Served at `/_artefact/sw.js` on the live origin only, generated by the Worker for the live version. Its body embeds the version number and the precache list (paths with SHA-256), so a new version changes its bytes and the browser installs it [sure: byte comparison drives updates].
 - Registered by the runtime with scope `/`, after the page's first load, never on preview origins.
-- An app cannot ship its own service worker at `/sw.js` in v1: two workers on one scope fight. Open question 2 covers extension points.
+- An app cannot ship its own service worker in v1: two workers on one scope fight. The Worker enforces it: a request with the header `Service-Worker: script` is refused (403) for any path other than `/_artefact/sw.js` ([ARCHITECTURE.md](ARCHITECTURE.md#origin-isolation-dec-0002)). Open question 2 covers extension points.
 - Caches are named `qa-<app>-v<N>` (shell) and `qa-<app>-blobs` (assets).
 
 ### 5.3 Updates
@@ -232,6 +233,6 @@ Before the PWA work is called done, each line is checked on a real device, and t
 
 1. **Icon rasterization**: resvg WASM in the Worker, rasterization in the hub, or PNGs from the assistant.
 2. **App-provided service worker code**: a hook (`pwa.sw: "sw-extra.js"` imported by the generated worker) for apps that need custom caching, or never.
-3. **iOS launch images**: generate `apple-touch-startup-image` sets at publish (many sizes), or accept a plain launch screen.
+3. **iOS launch images**: generate `apple-touch-startup-image` sets when the icon changes (many sizes), or accept a plain launch screen.
 4. **Badge and install prompt in the SDK**: wrap `setAppBadge` and `beforeinstallprompt`, or leave them to pages.
 5. **Passkeys in iOS standalone mode**: if they fail, the pairing code becomes the primary path on iPhone.

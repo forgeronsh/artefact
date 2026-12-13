@@ -5,10 +5,12 @@ status = "proposed"
 kind = "architecture"
 review_if = "same-site iframes lose their cookies in a target browser, or embeds need to be rendered server-side (PDF export of a document with live blocks)"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Partly superseded by [DEC-0013](DEC-0013-change-history-not-versions.md)**: there are no versions, so an embed cannot pin one (`?v=3` is dropped); an embed always shows the target's live state. References are extracted after each change instead of on publish or checkpoint.
 
 ## Context
 
@@ -28,7 +30,7 @@ Artefacts refer to each other: a document embeds a live app view, a dashboard re
 
 ## Decision
 
-Option B. Views are URLs with parameters (`?view=board`, `?v=3` to pin a version). Mentions are `artefact://<id>` references rendered as chips. Each kind's core half extracts references, stored in D1 `links` for backlinks. Exports and imports apply to any artefact with a store, not only apps.
+Option B. Views are URLs with parameters (`?view=board`); embeds show the live state. Mentions are `artefact://<id>` references rendered as chips. Each kind's core half extracts references, stored in D1 `links` for backlinks. Exports and imports apply to any artefact with a store, not only apps.
 
 ## Consequences
 

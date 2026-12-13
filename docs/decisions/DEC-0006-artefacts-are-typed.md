@@ -5,10 +5,12 @@ status = "proposed"
 kind = "architecture"
 review_if = "a second kind is still not planned a year after v1, or a kind cannot fit the registry without a new table per kind"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013", "DEC-0014"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Partly superseded by [DEC-0013](DEC-0013-change-history-not-versions.md)**: `versions.type` and the tools `artefact_versions`, `artefact_publish`, `artefact_rollback` and the scope `artefacts:publish` are replaced by one change history (`artefact_history`, `artefact_restore`). The space and folder columns now follow [DEC-0014](DEC-0014-spaces-and-tree.md). The rest stands.
 
 ## Context
 

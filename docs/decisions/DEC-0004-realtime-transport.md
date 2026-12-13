@@ -19,7 +19,7 @@ Every `onSnapshot` must be live, writes from MCP must reach open pages, and `roo
 ### A. WebSocket to the `AppStore`, Hibernation API, one socket per page
 
 - Pros: the object that commits a write holds the sockets, so fan-out is a loop after the commit, no pub/sub layer. Hibernation removes duration cost for idle sockets; `setWebSocketAutoResponse` answers pings without waking the object. Bidirectional: writes, acks and room messages share the socket. One socket per page keeps connection count low and ordering simple.
-- Cons: subscriptions must survive hibernation (kept in SQLite, not in memory); attachment size is small (believed 2 KB, **UNVERIFIED**); WebSocket message size is bounded (believed 1 MiB, **UNVERIFIED**), so large snapshots are chunked; a network that blocks WebSockets needs a fallback.
+- Cons: subscriptions must survive hibernation (kept in SQLite, not in memory); attachment size is 16 KiB and received WebSocket messages up to 32 MiB (both checked in the [research note](../research/holding-artefacts.md) §4.1); the outgoing limit is not stated, so large snapshots are still chunked; a network that blocks WebSockets needs a fallback.
 
 ### B. Server-sent events from the `AppStore`, writes over HTTP
 

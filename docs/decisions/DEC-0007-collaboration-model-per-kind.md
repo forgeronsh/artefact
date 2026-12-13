@@ -5,10 +5,12 @@ status = "proposed"
 kind = "architecture"
 review_if = "a records kind loses edits that users notice, or a CRDT library for Durable Objects becomes standard enough to use for everything"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Partly superseded by [DEC-0013](DEC-0013-change-history-not-versions.md)**: the three content models stand, but `files` no longer has a draft, `baseRev` or immutable versions, and `records` and `text` no longer have checkpoints. Every model has one live state and the same append-only history (text diff for files, field-level patch for records, block-level diff for text); agents use `baseChange` or `ifVersion` as a technical guard.
 
 ## Context
 

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S1 · Liste de courses (Claude)</title>
+<meta name="claude:search" content="Une liste de courses partagée pour deux, synchronisée en direct entre téléphones. On ajoute un article avec sa quantité et son rayon, on le coche une fois dans le panier, et un bouton propose trois idées de repas à partir de ce qui reste à acheter. Page sobre, blanche et verte, en français.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1512);--ink:light-dark(#122018,#e6efe9);--mute:light-dark(#5b6b62,#94a69b);--line:light-dark(#e3ebe6,#24302a);--soft:light-dark(#f2f7f3,#17201b);--acc:light-dark(#1f8a4c,#4cc884);--hi:#ffd84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}
+#count{color:var(--mute);font-size:14px}
+#status{font-size:13px;color:var(--mute);margin:-8px 0 14px}
+form{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px;background:var(--soft);padding:12px;border-radius:14px}
+form input,form select{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+#cat{grid-column:1}
+#add{grid-column:2;height:44px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:800;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+<header><h1>Courses</h1><span id="count"></span></header>
+<p id="status">Connexion…</p>
+<form id="f" autocomplete="off">
+  <input id="name" placeholder="Article (ex. tomates)" aria-label="Article" required>
+  <input id="qty" placeholder="Qté" aria-label="Quantité" value="1">
+  <select id="cat" aria-label="Rayon">
+    <option>Fruits et légumes</option><option>Frais</option><option>Épicerie</option><option>Boulangerie</option><option>Boissons</option><option>Maison</option><option>Autre</option>
+  </select>
+  <button id="add" type="submit">Ajouter</button>
+</form>
+
+<style>
+#list{margin-top:18px}
+#list h2{font-size:13px;font-weight:600;color:var(--mute);margin:18px 0 6px}
+.it{display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid var(--line)}
+.it label{display:flex;align-items:center;gap:12px;flex:1;cursor:pointer;padding:6px 0}
+.it input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.it .q{color:var(--mute);font-size:14px;margin-left:auto;padding-left:8px;white-space:nowrap}
+.it.done .n{text-decoration:line-through;color:var(--mute)}
+.it .del{width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:22px;cursor:pointer;flex:none}
+#empty{color:var(--mute);text-align:center;padding:28px 0}
+</style>
+<section id="list" aria-live="polite"></section>
+<p id="empty" hidden>La liste est vide. Ajoutez un premier article.</p>
+
+<style>
+#ideas{margin-top:26px;border-radius:14px;background:var(--soft);padding:14px}
+#go{width:100%;height:48px;border:0;border-radius:10px;background:var(--hi);color:#122018;font-weight:800;cursor:pointer}
+#go:disabled{opacity:.55;cursor:default}
+#out{white-space:pre-wrap;margin:12px 0 0;font-size:15px}
+#out:empty{display:none}
+</style>
+<section id="ideas" hidden>
+  <button id="go" type="button">Idées de repas</button>
+  <p id="out"></p>
+</section>
+</main>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const status = $("status"), list = $("list");
+  let db = null, sample = null, items = [];
+  const CATS = [...$("cat").options].map((o) => o.text);
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  function render() {
+    const left = items.filter((i) => !i.done).length;
+    $("count").textContent = items.length ? left + " à acheter" : "";
+    $("empty").hidden = items.length > 0;
+    const groups = {};
+    for (const i of items) (groups[i.cat] ||= []).push(i);
+    const order = Object.keys(groups).sort((a, b) => (CATS.indexOf(a) + 99) % 99 - (CATS.indexOf(b) + 99) % 99);
+    list.innerHTML = order.map((c) =>
+      "<h2>" + esc(c) + "</h2>" +
+      groups[c].sort((a, b) => a.done - b.done || a.at - b.at).map((i) =>
+        '<div class="it' + (i.done ? " done" : "") + '" data-id="' + esc(i.id) + '">' +
+        '<label><input type="checkbox"' + (i.done ? " checked" : "") + '><span class="n">' + esc(i.name) + '</span><span class="q">' + esc(i.qty) + "</span></label>" +
+        '<button class="del" aria-label="Supprimer ' + esc(i.name) + '">×</button></div>').join("")
+    ).join("");
+  }
+
+  $("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("name").value.trim();
+    if (!name || !db) return;
+    const data = { name, qty: $("qty").value.trim() || "1", cat: $("cat").value, done: false, at: Date.now() };
+    $("name").value = ""; $("qty").value = "1"; $("name").focus();
+    try { await db.doc("items/" + newId()).set(data); } catch (err) { status.textContent = "Échec de l'ajout : " + (err.message || err.code); }
+  });
+
+  list.addEventListener("change", (e) => {
+    const row = e.target.closest(".it");
+    if (row && db) db.doc("items/" + row.dataset.id).update({ done: e.target.checked }).catch((err) => { status.textContent = "Échec : " + (err.message || err.code); });
+  });
+  list.addEventListener("click", (e) => {
+    const b = e.target.closest(".del");
+    if (b && db) db.doc("items/" + b.parentElement.dataset.id).delete().catch(() => {});
+  });
+
+  $("go").addEventListener("click", async () => {
+    const left = items.filter((i) => !i.done);
+    const out = $("out");
+    if (!left.length) { out.textContent = "Rien à cuisiner : tous les articles sont cochés."; return; }
+    const prompt = "Voici les articles encore à acheter pour un couple :\n" +
+      left.map((i) => "- " + i.name + " (" + i.qty + ", " + i.cat + ")").join("\n") +
+      "\n\nPropose exactement 3 idées de repas simples qui utilisent surtout ces articles. " +
+      "Réponds en français, une ligne par idée, au format « 1. Nom du plat : une phrase ». Pas d'introduction.";
+    const go = $("go");
+    go.disabled = true; out.textContent = "Réflexion…";
+    try {
+      const r = await sample(prompt, { onText: ({ text }) => { out.textContent = text; }, cache: false });
+      out.textContent = r.text;
+    } catch (err) {
+      out.textContent = err.code === "not_granted" ? "Les idées de repas ne sont pas disponibles ici." : "Impossible d'obtenir des idées (" + (err.code || err.message) + ").";
+      if (err.code === "not_granted") $("ideas").hidden = true;
+    } finally { go.disabled = false; }
+  });
+
+  async function start() {
+    const use = window.claude && window.claude.use;
+    if (!use) { status.textContent = "Aucun environnement d'exécution : la liste ne peut pas être partagée."; return; }
+    const timer = setTimeout(() => { status.textContent = "Le chargement prend du temps…"; }, 10000);
+    [db, sample] = await Promise.all([use("db"), use("sample")]);
+    if (sample) $("ideas").hidden = false;
+    if (!db) { clearTimeout(timer); status.textContent = "Base de données indisponible (connectez-vous pour partager la liste)."; return; }
+    db.collection("items").onSnapshot((snap) => {
+      clearTimeout(timer);
+      items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      status.textContent = snap.metadata && snap.metadata.fromCache ? "Hors ligne : dernière version connue" : "Synchronisé";
+      render();
+    }, (err) => { clearTimeout(timer); status.textContent = "Erreur de synchronisation : " + (err.message || err.code); });
+  }
+  start();
+}
+</script>
+</body>
+</html>

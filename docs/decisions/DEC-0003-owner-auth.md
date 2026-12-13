@@ -10,6 +10,8 @@ amended_by = []
 
 - **Date**: 13/12/2026 · **Status**: Proposed
 
+> **Updated** from the [research note](../research/holding-artefacts.md) §4.3: MCP follows the stateless revision `2026-07-28`; `workers-oauth-provider` 1.x with `OAuthResourceServer` and Client ID Metadata Documents is the registration path, dynamic client registration stays only for older clients (deprecated by the spec), and scopes are checked in artefact's code because the library does not enforce them. The instance now has members and an admin ([DEC-0014](DEC-0014-spaces-and-tree.md)); the owner described here is the first admin.
+
 ## Context
 
 One owner per instance in v1. Three kinds of client: the owner's browsers (hub and apps, on phone and laptop), MCP clients (Claude first, which expects OAuth 2.1 with dynamic client registration for remote servers), and scripts and devices (iOS shortcuts, a scale, a bank export) that need a static credential. The instance is self-hosted on the owner's Cloudflare account, so whoever controls that account already controls the data.

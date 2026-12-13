@@ -5,10 +5,12 @@ status = "proposed"
 kind = "security"
 review_if = "the MCP specification adds a standard agent identity or on-behalf-of token, or guests arrive and the bound by the grantor proves too strict"
 superseded_by = ""
-amended_by = []
+amended_by = ["DEC-0013", "DEC-0014"]
 +++
 
 - **Date**: 13/12/2026 · **Status**: Proposed
+
+> **Amended by [DEC-0013](DEC-0013-change-history-not-versions.md) and [DEC-0014](DEC-0014-spaces-and-tree.md)**: there is no publish, so the examples below now say "no rule changes" and "every change"; agent changes are live, attributed and restorable from the history. Moving an artefact to another space joins the actions that need approval. The hub has no dedicated Agents section: agents appear in history, audit and presence. Agent sessions are keyed by grant and idle gaps, not by MCP session id, which the stateless MCP revision removed ([research note](../research/holding-artefacts.md) §4.3).
 
 ## Context
 
@@ -36,8 +38,8 @@ The concept wants any agent (Claude or another MCP client) to work on artefacts,
 Option B, with C for service agents.
 
 - **Identity**: `agt_…` per (OAuth client registration, grantor); service agents are `agt_…` owned by a space with their own role, created from an API token marked `agent`.
-- **Role**: min(grantor's role, grant's maximum role) per artefact; per-artefact policy may restrict agents further (suggest only, no publish).
-- **Attribution**: every write, publish, grant and share records `actor`, `on_behalf_of`, `session`, `surface`. v1 records them.
+- **Role**: min(grantor's role, grant's maximum role) per artefact; per-artefact policy may restrict agents further (suggest only, no rule changes).
+- **Attribution**: every change, grant and share records `actor`, `on_behalf_of`, `session`, `surface`. v1 records them.
 - **Presence**: the Worker emits the agent's presence into the target artefact's room on each mutating tool call (60 s), with a short description; the hub lists live sessions with a stop control.
 - **Approvals**: making public, sharing, deleting an artefact, loosening rules, creating tokens, bulk deletes over 50 records and granting spending or network capabilities return `APPROVAL_REQUIRED`; only a person approves, in the hub. v2.
 
