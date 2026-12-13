@@ -1,0 +1,12 @@
+# Changes here are overwritten by `copier update`: never edit this file by hand.
+_commit: v0.7.0
+_src_path: /home/claude/forgeronsh/template
+description: An engine for personal HTML apps with data, realtime and MCP on Cloudflare
+license: Apache-2.0
+method: none
+owner: forgeronsh
+preset: cloudflare
+project_name: quickapp
+release: true
+updates: renovate
+year: '2026'

@@ -1,0 +1,4 @@
+{
+  "extends": "@quickapp/tsconfig/base.json",
+  "include": ["*.config.ts"]
+}

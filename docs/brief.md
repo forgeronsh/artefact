@@ -1,0 +1,40 @@
+# quickapp: design brief
+
+> Status: brief for the design phase (December 13, 2026). Every design document derives from it.
+
+## One sentence
+
+quickapp is an engine you deploy to your own Cloudflare account in one command: it hosts small HTML apps, the data they keep, live updates between their viewers, and an MCP server through which an AI assistant builds, edits, previews and operates those apps.
+
+## Where it comes from
+
+- **LifeOS** (ex Forme), a personal super-app built in one day as a Claude artifact: nutrition, sport, sleep, water, journal, habits and goals, tasks, day log, finances with shared spaces. One HTML page, a document database the page reads and Claude writes through tools, capabilities such as `db` and `sample` behind `window.claude.use(name)`. It worked very well, and showed the limits: no external access (no iOS shortcut, no bank CSV, no webhook), data locked in claude.ai, one 1,900-line file, no scheduled jobs, usable only from one chat product.
+- **Claude artifacts** are the model to copy, deliberately: an app is mostly one HTML document; it asks for capabilities by name (`db`, `room`, `sample`, `user`, `assets`, `downloads`) and gets `null` when it cannot have one; the assistant publishes versions, reads and writes the data, and the page updates live. quickapp keeps that contract so the same habits, prompts and skills work, and adds what artifacts lack.
+- **StackForge / Forgeron** (`forgeronsh/stackforge`) is the method and the stack to reuse: a Bun + moon monorepo, Workers with Hono, D1 and Durable Objects, a manifest as the central piece, a public gateway Worker, MCP as a first-class interface, decisions recorded, `@forgeron/ui` for the interface. quickapp is a Forgeron project and much smaller than StackForge: one Worker to deploy, one owner first.
+
+## What it must do (v1)
+
+1. **One-command deploy** to the owner's Cloudflare account (`bunx quickapp deploy` or a Deploy to Cloudflare button): Worker, Durable Objects, R2, D1, secrets. Self-hosted, the owner's data never leaves their account.
+2. **Apps are HTML artifacts**: an app is a set of files (an `index.html` first, optional other files), versioned, each version immutable with its own preview URL, rollback in one call.
+3. **Data per app**, document style like the artifact `db` capability (collections and documents, queries, `onSnapshot`), with access rules per path, and the ability for an app to share data with another (the LifeOS cross-app views: tasks derived from sport, global score).
+4. **Realtime natively**: every snapshot subscription is live over WebSocket (Durable Objects, hibernation API); presence and ephemeral messages (`room`) for apps several people open.
+5. **MCP server** (remote, OAuth) with few, broad tools: apps (create, write files, publish, versions, rollback, preview, logs), data (get, list, query, write), schema and rules, capabilities, templates, plus resources (instructions per app) so any MCP client, Claude first, operates the instance in autonomy.
+6. **HTTP API and ingestion**: tokens with scopes, a webhook/ingestion endpoint per app (iOS shortcuts, smart scale, bank CSV), so data arrives without the assistant.
+7. **A hub interface from day one**: the owner's home for their apps, their accesses, tokens, versions and previews. Sober, Linear-like layout (rail, sidebar, list rows that open a detail panel, breadcrumbs), Forgeron UI visual language (near black, film grain, pixel type, ember accent; light theme Atelier).
+8. **Installable as a mobile web app** (PWA): manifest, icons, offline shell, add to home screen; each app can also be installed on its own.
+9. **Scheduled jobs**: an app or the assistant schedules work (Cron Triggers, Durable Object alarms), such as the evening report.
+10. **AI inside apps**: the `sample` capability, routed to the owner's model key (Anthropic API) or Workers AI.
+
+## What it will not do in v1
+
+- No multi-tenant SaaS, no billing, no marketplace. One owner, invited guests later.
+- No build step on the server: apps are buildless HTML, ES modules and CDN libraries; a project that needs a build pushes its bundle.
+- No visual editor and no grid editor: the assistant is the editor, the hub shows and manages.
+- No native mobile app: the PWA is the mobile app.
+
+## Principles
+
+- Copy Claude artifacts where they work; diverge only with a recorded decision.
+- Few concepts: instance, app, version, file, collection, document, rule, capability, token, job.
+- Keep it simple: one Worker, Durable Objects for state and realtime, R2 for files, D1 only where SQL across apps pays.
+- Everything an app or an agent can do goes through one contract, read by the Worker, the SDK, the MCP tools and the hub.

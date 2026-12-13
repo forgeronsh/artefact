@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+# Tests: CI runs it in the `test` job, `scripts/check` locally.
+# JUnit XML reports go to reports/: CI turns them into the job summary and annotations, and
+# keeps them as an artifact.
+#
+# CHECK_TIER=light runs only the tests of what changed since the git ref CHECK_BASE (CI gives
+# the base branch); unset or heavy, every test. Locally, for a pull request into a delivery
+# branch: CHECK_TIER=light CHECK_BASE=origin/delivery/<name> ./scripts/test
+set -eu
+cd "$(dirname "$0")/.."
+tier="${CHECK_TIER:-heavy}"
+if [ "$tier" = "light" ] && [ -z "${CHECK_BASE:-}" ]; then
+  echo "test: CHECK_TIER=light needs CHECK_BASE, the git ref to compare with" >&2
+  exit 2
+fi
+
+mkdir -p reports
+if [ "$tier" = "light" ]; then
+  # vitest runs the test files that the changed files reach, and none when nothing does.
+  bun run test -- --changed "$CHECK_BASE" --passWithNoTests \
+    --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
+else
+  bun run test -- --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
+fi

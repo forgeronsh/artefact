@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "quickapp",
+  "main": "src/index.ts",
+  // The runtime's behaviour is fixed at this date; move it forward on purpose, with the tests.
+  "compatibility_date": "2026-10-12",
+  "observability": { "enabled": true },
+  "vars": { "ENVIRONMENT": "local" },
+  // Bindings (D1, KV, R2, queues…) and routes go here; declare them in `Env` (src/env.ts) too.
+}

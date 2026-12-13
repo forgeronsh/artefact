@@ -1,0 +1,13 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: typescript
+
+tasks:
+  # Bundles the Worker as `wrangler deploy` would, without deploying: dist/worker at the root is
+  # what CI keeps as the run's artifact.
+  build:
+    command: wrangler deploy --dry-run --outdir $workspaceRoot/dist/worker
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    inputs: ["src/**/*", "wrangler.jsonc", "/packages/*/src/**/*"]
+    outputs: ["/dist/worker"]
