@@ -33,7 +33,7 @@ erDiagram
 | --- | --- | --- |
 | Instance | One deployment of artefact: one base domain, its members, its settings | D1 `instance` |
 | Member | A person of the instance with the instance role `admin` or `member`; the deployer is the first admin | D1 `members` |
-| Space | A container of artefacts with its own members and roles: `personal`, `organisation` or `shared`; v1 has the admin's personal space | D1 `spaces`, `space_members` |
+| Space | A container of artefacts with its own members and roles: `personal`, `team` or `shared`; v1 has the admin's personal space | D1 `spaces`, `space_members` |
 | Folder | A node of the folder tree inside one space | D1 `folders` |
 | Artefact (kind `app`) | A named set of files with its own data and origin, one live state, a stable id | D1 `artefacts` |
 | File | A path in the artefact's live file map pointing to content by hash | `ArtefactStore` `files` (authoritative), copy in D1 `artefacts.files` for serving; R2 (content) |
@@ -58,6 +58,7 @@ Ids are prefixed ULIDs (`art_01J…`), sortable by creation. Times are integers 
 | `id` | text | `ins_…` |
 | `base_domain` | text, null | null in path mode |
 | `owner_id` | text | `usr_…`, the first admin (who deployed); kept for setup and recovery |
+| `name` | text | the organisation's name ("EDICIA"): one instance is one organisation, there is no organisation table |
 | `settings` | JSON | model per tier, allowed models, default `sample` budget, document cap per app |
 | `created_at` | integer | |
 | `schema_version` | integer | last applied D1 migration (also tracked by wrangler) |
@@ -70,7 +71,7 @@ Owner credentials: `passkeys(id, owner_id, credential_id, public_key, sign_count
 | --- | --- | --- |
 | `id` | text | `usr_…`, the principal id of the person |
 | `name`, `email` | text, text null | email optional (invitation by link works without it) |
-| `role` | text | `admin` or `member` (instance role) |
+| `role` | text | `admin`, `member` or `guest` (instance role; `guest` from v2) |
 | `personal_space_id` | text | created with the member |
 | `created_at`, `removed_at` | integer, integer null | |
 
@@ -81,8 +82,11 @@ v1 has one row, the admin.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | text | `spc_…` |
-| `type` | text | `personal` (one per member), `organisation` (created by an admin), `shared` (created by any member) |
+| `type` | text | `personal` (one per member), `team` (a team of the organisation, created by an admin), `shared` (created by any member) |
 | `name` | text | |
+| `description` | text | one line, shown on the space home |
+| `glyph` | text | one letter, drawn in pixel type |
+| `pins` | JSON | artefact ids shown as "Start here" on the space home, set by space admins |
 | `created_by` | text | member id |
 | `created_at`, `deleted_at` | integer, integer null | |
 
@@ -396,7 +400,7 @@ The general model in [`concept.md`](concept.md) adds, without changing the table
 
 | Addition | Where | Phase |
 | --- | --- | --- |
-| More `members` (invitations), organisation and shared `spaces`, artefact members, `share_links`, `notifications` ([DEC-0010](decisions/DEC-0010-people-and-sharing.md), [DEC-0014](decisions/DEC-0014-spaces-and-tree.md)) | D1 | v2 |
+| More `members` (invitations), teams and shared `spaces` (`type` `team`, `shared`), artefact members, `share_links`, `notifications` ([DEC-0010](decisions/DEC-0010-people-and-sharing.md), [DEC-0014](decisions/DEC-0014-spaces-and-tree.md)) | D1 | v2 |
 | Comments as documents of the reserved `_comments` collection, live like any data | `ArtefactStore` | v2 |
 | Schemas and saved views of databases (`_schema`, `_views`) | `ArtefactStore` | v2 |
 | `links` (mentions, embeds, data links) for backlinks ([DEC-0011](decisions/DEC-0011-embeds-and-data-links.md)) | D1 | v2 |

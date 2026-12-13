@@ -55,9 +55,9 @@ The closest references, and what is taken from each:
 
 | Term | Meaning |
 | --- | --- |
-| **Instance** | One deployment, one base domain, its members and at least one administrator |
-| **Member** | A person of the instance, with the instance role `admin` or `member`; each member has a personal space |
-| **Space** | A top-level container of artefacts with its own members and their roles: `personal` (one per member), `organisation` (set up by an admin) or `shared` (created by any member with chosen people) (§6) |
+| **Instance** | One deployment, one base domain, **one organisation** (its name is the instance name), its members and at least one administrator |
+| **Member** | A person of the instance, with the instance role `admin`, `member` or `guest`; each member has a personal space |
+| **Space** | A top-level container of artefacts with its own members and their roles: `personal` (one per member), `team` (a team of the organisation, created by an admin) or `shared` (created by any member with chosen people) (§6) |
 | **Folder** | A node of the folder tree inside a space, like a Drive folder |
 | **Artefact** | A typed thing with a stable id, one live state, its own origin, access, history and comments |
 | **Kind** | The type of an artefact: its content format, viewer, editor surface, agent tools, exports and collaboration model (§4) |
@@ -361,13 +361,13 @@ Spaces work like Notion's, folders like Google Drive's. Choice: [DEC-0014](decis
 
 ### Members and spaces
 
-An instance has **members**, each with an instance role: `admin` (configures the instance, invites people, creates organisation spaces) or `member`. The person who deploys is the first admin.
+An instance is **one organisation** (for example EDICIA): there is no organisation object above the instance, and another organisation deploys its own. It has **members**, each with an instance role: `admin` (configures the instance, invites people, creates teams), `member` (joins teams, creates shared spaces) or `guest` (only what it is invited to, v2). The person who deploys is the first admin.
 
 | Space type | Created by | Members | Example |
 | --- | --- | --- | --- |
 | `personal` | The instance, one per member, with the member | That member only | "Ely" |
-| `organisation` | An admin, who configures its name, members and their roles | Chosen by the admin | "EDICIA" |
-| `shared` | Any member, freely | The people the creator chooses; the creator is its first space admin | A team, a couple, a client |
+| `team` | An admin, who configures its name, description, members and their roles; a team admin manages it afterwards | Chosen by the admin | "IA", "Qualité", "Produit", "Direction" in EDICIA |
+| `shared` | Any member, freely, from the sidebar | The people the creator chooses; the creator is its first space admin | A side project, a couple, a client |
 
 Each space member holds a role in the space (§8). Being a member of a space gives that role on every artefact in it.
 
@@ -385,7 +385,7 @@ Each space member holds a role in the space (§8). Being a member of a space giv
 | Feature | v1 | Later |
 | --- | --- | --- |
 | Members | The admin only | Invitations, `member` role (v2) |
-| Spaces | The admin's personal space | Organisation and shared spaces (v2) |
+| Spaces | The admin's personal space | Teams and shared spaces (v2) |
 | Folders | The tree in the personal space, in the hub and through MCP | |
 | Pins and recents | Recents | Pins per member |
 | Trash | Soft delete, 30 days (exists for apps) | |
@@ -627,13 +627,13 @@ v1 is the brief, unchanged in scope. What changes is naming and a few columns, s
 | Instructions for every artefact | Resource `artefact://{artefact}/instructions.md`, a file for `files` kinds |
 | Export bundle carries the kind | `artefact.json` of the bundle names `kind` and `kindVersion` |
 
-**What v1 does not do**: other kinds, guests and sharing, organisation and shared spaces, comments, approvals, search beyond titles.
+**What v1 does not do**: other kinds, guests and sharing, teams and shared spaces, comments, approvals, search beyond titles.
 
 ### v2: people, and the kinds that reuse the store
 
 | Order | Item | Why here |
 | --- | --- | --- |
-| 1 | Members and invitations, organisation and shared spaces, sharing (`link`, `public`), roles | Collaboration features mean nothing until a second person can come in |
+| 1 | Members and invitations, teams and shared spaces, sharing (`link`, `public`), roles | Collaboration features mean nothing until a second person can come in |
 | 2 | Comments, mentions, notifications | Built on `_comments` in the store; used by every later kind |
 | 3 | Agent presence, sessions in history and audit, approvals, service agents | Makes agents first-class once others can see them |
 | 4 | `database` (with tasks and form) | `records` on the existing store, no new engine; gives an admin view over app data at once |

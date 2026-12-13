@@ -32,8 +32,12 @@
       "url": "./index.html#recents"
     },
     {
-      "name": "Agents",
-      "url": "./index.html#agents"
+      "name": "Library",
+      "url": "./index.html#library"
+    },
+    {
+      "name": "Settings",
+      "url": "./index.html#settings"
     }
   ]
 }

@@ -162,7 +162,7 @@ output: {
   artefacts: Array<{
     id: string; name: string; kind: "app"; title: string; description: string;
     url: string;                   // the artefact's one origin
-    space: { id: string; name: string; type: "personal" | "organisation" | "shared" };
+    space: { id: string; name: string; type: "personal" | "team" | "shared" };
     folder: { id: string; path: string } | null;   // null at the root of the space
     head: string | null;           // id of the last change; pass it as baseChange
     updatedAt: string; updatedBy: string;          // "Ely", "Claude (for Ely)"
@@ -481,7 +481,7 @@ Spaces and their folder trees ([DEC-0014](decisions/DEC-0014-spaces-and-tree.md)
 ```ts
 // spaces_list
 input:  {}
-output: { spaces: Array<{ id: string; name: string; type: "personal" | "organisation" | "shared";
+output: { spaces: Array<{ id: string; name: string; type: "personal" | "team" | "shared";
           role: "viewer" | "commenter" | "editor" | "admin";   // the role of the person the agent acts for
           default: boolean }> }                                  // default: their personal space
 
@@ -498,7 +498,7 @@ input:  { folder: string; name?: string; parent?: string | null /* move inside t
 output: { id: string; path: string | null }
 ```
 
-Folder operations need editor on the space. Moving an artefact between folders or spaces is `artefact_move` (§4.8). Organisation spaces are created by an admin in the hub, shared spaces by any member in the hub; neither through MCP in v1.
+Folder operations need editor on the space. Moving an artefact between folders or spaces is `artefact_move` (§4.8). Teams (spaces of type `team`, inside the one organisation of the instance) are created by an admin in the hub's Settings, shared spaces by any member from the hub's sidebar; neither through MCP in v1.
 
 ### 4.21 `data_str_replace`
 
