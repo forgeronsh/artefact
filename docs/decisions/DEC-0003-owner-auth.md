@@ -16,7 +16,7 @@ One owner per instance in v1. Three kinds of client: the owner's browsers (hub a
 
 ## Options
 
-### A. Passkey (WebAuthn) built into quickapp
+### A. Passkey (WebAuthn) built into artefact
 
 - Pros: no external dependency or account; phishing-resistant; works on iOS and Android as the PWA's sign-in; sessions in D1 under our control; the same session drives the OAuth consent page.
 - Cons: we implement registration, sign-in and recovery; a WebAuthn library must run in workerd (`@simplewebauthn/server`, expected, **UNVERIFIED**); recovery needs a path (recovery codes, CLI reset).
@@ -38,7 +38,7 @@ One owner per instance in v1. Three kinds of client: the owner's browsers (hub a
 
 ## Decision
 
-- **Owner**: option A. Setup with a one-time code printed by `quickapp deploy`, first passkey, ten recovery codes; `__Host-q_session` cookie, 30 days sliding. `quickapp owner reset` (needs the owner's Cloudflare credentials) issues a new setup code. Cloudflare Access (option B) is documented as an optional extra layer on the hub paths, with the bypass list.
+- **Owner**: option A. Setup with a one-time code printed by `artefact deploy`, first passkey, ten recovery codes; `__Host-q_session` cookie, 30 days sliding. `artefact owner reset` (needs the owner's Cloudflare credentials) issues a new setup code. Cloudflare Access (option B) is documented as an optional extra layer on the hub paths, with the bypass list.
 - **Apps**: host-only app sessions created by a hand-off from the hub (one-time code, 60 s), so each app origin has its own cookie (DEC-0002).
 - **MCP**: OAuth 2.1 with `@cloudflare/workers-oauth-provider` (dynamic client registration, PKCE, refresh tokens, grants in KV). The consent page requires the owner's passkey session and records the scopes and the apps granted as the grant's `props`.
 - **Scripts and devices**: API tokens `q_<id>_<secret>`, shown once, stored hashed, with scopes per app and level, optional expiry; a hook token is limited to one hook.

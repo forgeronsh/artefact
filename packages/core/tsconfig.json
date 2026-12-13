@@ -1,1 +1,1 @@
-{ "extends": "@quickapp/tsconfig/base.json", "include": ["src"] }
+{ "extends": "@artefact/tsconfig/base.json", "include": ["src"] }

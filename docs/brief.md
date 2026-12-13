@@ -1,20 +1,20 @@
-# quickapp: design brief
+# artefact: design brief
 
 > Status: brief for the design phase (December 13, 2026). Every design document derives from it.
 
 ## One sentence
 
-quickapp is an engine you deploy to your own Cloudflare account in one command: it hosts small HTML apps, the data they keep, live updates between their viewers, and an MCP server through which an AI assistant builds, edits, previews and operates those apps.
+artefact is an engine you deploy to your own Cloudflare account in one command: it hosts small HTML apps, the data they keep, live updates between their viewers, and an MCP server through which an AI assistant builds, edits, previews and operates those apps.
 
 ## Where it comes from
 
 - **LifeOS** (ex Forme), a personal super-app built in one day as a Claude artifact: nutrition, sport, sleep, water, journal, habits and goals, tasks, day log, finances with shared spaces. One HTML page, a document database the page reads and Claude writes through tools, capabilities such as `db` and `sample` behind `window.claude.use(name)`. It worked very well, and showed the limits: no external access (no iOS shortcut, no bank CSV, no webhook), data locked in claude.ai, one 1,900-line file, no scheduled jobs, usable only from one chat product.
-- **Claude artifacts** are the model to copy, deliberately: an app is mostly one HTML document; it asks for capabilities by name (`db`, `room`, `sample`, `user`, `assets`, `downloads`) and gets `null` when it cannot have one; the assistant publishes versions, reads and writes the data, and the page updates live. quickapp keeps that contract so the same habits, prompts and skills work, and adds what artifacts lack.
-- **StackForge / Forgeron** (`forgeronsh/stackforge`) is the method and the stack to reuse: a Bun + moon monorepo, Workers with Hono, D1 and Durable Objects, a manifest as the central piece, a public gateway Worker, MCP as a first-class interface, decisions recorded, `@forgeron/ui` for the interface. quickapp is a Forgeron project and much smaller than StackForge: one Worker to deploy, one owner first.
+- **Claude artifacts** are the model to copy, deliberately: an app is mostly one HTML document; it asks for capabilities by name (`db`, `room`, `sample`, `user`, `assets`, `downloads`) and gets `null` when it cannot have one; the assistant publishes versions, reads and writes the data, and the page updates live. artefact keeps that contract so the same habits, prompts and skills work, and adds what artifacts lack.
+- **StackForge / Forgeron** (`forgeronsh/stackforge`) is the method and the stack to reuse: a Bun + moon monorepo, Workers with Hono, D1 and Durable Objects, a manifest as the central piece, a public gateway Worker, MCP as a first-class interface, decisions recorded, `@forgeron/ui` for the interface. artefact is a Forgeron project and much smaller than StackForge: one Worker to deploy, one owner first.
 
 ## What it must do (v1)
 
-1. **One-command deploy** to the owner's Cloudflare account (`bunx quickapp deploy` or a Deploy to Cloudflare button): Worker, Durable Objects, R2, D1, secrets. Self-hosted, the owner's data never leaves their account.
+1. **One-command deploy** to the owner's Cloudflare account (`bunx artefact deploy` or a Deploy to Cloudflare button): Worker, Durable Objects, R2, D1, secrets. Self-hosted, the owner's data never leaves their account.
 2. **Apps are HTML artifacts**: an app is a set of files (an `index.html` first, optional other files), versioned, each version immutable with its own preview URL, rollback in one call.
 3. **Data per app**, document style like the artifact `db` capability (collections and documents, queries, `onSnapshot`), with access rules per path, and the ability for an app to share data with another (the LifeOS cross-app views: tasks derived from sport, global score).
 4. **Realtime natively**: every snapshot subscription is live over WebSocket (Durable Objects, hibernation API); presence and ephemeral messages (`room`) for apps several people open.

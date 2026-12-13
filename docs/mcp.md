@@ -1,8 +1,8 @@
-# quickapp MCP server, HTTP API and ingestion
+# artefact MCP server, HTTP API and ingestion
 
 > Status: proposal (13 December 2026), derived from [brief.md](brief.md) and [sdk.md](sdk.md). Every tool name, schema, limit and code is to be validated and recorded in [decisions/](decisions/) before it is built. Where the MCP specification or a Cloudflare feature is cited, the version to pin is noted; what could not be checked is marked **UNVERIFIED**.
 
-The assistant is quickapp's editor. This document is its contract: how it connects, the tools it calls, the resources it reads first, how it builds an app end to end, and the two interfaces that do the same without an assistant: the HTTP API and the ingestion endpoint. Every operation here acts on the same objects as the page SDK (apps, versions, files, collections, documents, rules, jobs, tokens) and goes through the same rule engine and schema validator.
+The assistant is artefact's editor. This document is its contract: how it connects, the tools it calls, the resources it reads first, how it builds an app end to end, and the two interfaces that do the same without an assistant: the HTTP API and the ingestion endpoint. Every operation here acts on the same objects as the page SDK (apps, versions, files, collections, documents, rules, jobs, tokens) and goes through the same rule engine and schema validator.
 
 ## Contents
 
@@ -27,12 +27,12 @@ The assistant is quickapp's editor. This document is its contract: how it connec
 | Endpoint        | `https://example.com/mcp` (the hub's origin; never an app origin)                                                                                    |
 | Transport       | MCP **Streamable HTTP**: `POST` for requests, optional `GET` for a server-to-client SSE stream, `Mcp-Session-Id` header after `initialize`.           |
 | Protocol        | The MCP revision pinned in the release (`2025-06-18` or later; the server answers `initialize` with the revision it implements).                     |
-| Server name     | `quickapp`, with `serverInfo.version` the instance's release.                                                                                        |
+| Server name     | `artefact`, with `serverInfo.version` the instance's release.                                                                                        |
 | Capabilities    | `tools` (with `listChanged: false`), `resources` (with `subscribe: true`, `listChanged: true`), `prompts`, `logging`.                                 |
-| Instructions    | The `initialize` result carries `instructions`: "Read `quickapp://apps/<app>/instructions.md` before changing an app; read `quickapp://guide` before writing a page." |
-| Local bridge    | `bunx quickapp mcp --instance https://example.com` runs a stdio server that forwards to the remote one with a token, for clients without remote MCP.  |
+| Instructions    | The `initialize` result carries `instructions`: "Read `artefact://apps/<app>/instructions.md` before changing an app; read `artefact://guide` before writing a page." |
+| Local bridge    | `bunx artefact mcp --instance https://example.com` runs a stdio server that forwards to the remote one with a token, for clients without remote MCP.  |
 
-Implementation candidates, to choose in a decision: a stateless handler in the Worker (each `POST` self-contained; sessions only label logs), or Cloudflare's `agents` SDK (`McpAgent`, one Durable Object per session). quickapp needs no per-session state beyond the auth context, so stateless is the default proposal.
+Implementation candidates, to choose in a decision: a stateless handler in the Worker (each `POST` self-contained; sessions only label logs), or Cloudflare's `agents` SDK (`McpAgent`, one Durable Object per session). artefact needs no per-session state beyond the auth context, so stateless is the default proposal.
 
 The legacy HTTP+SSE transport (two endpoints, MCP revision `2024-11-05`) is not served.
 
@@ -121,7 +121,7 @@ Schemas below are sketches in TypeScript notation; the published JSON Schemas ar
 
 ### 4.1 `guide`
 
-How to write a quickapp page, for the runtime contract the instance serves. The equivalent of artifacts' `describe_capabilities`.
+How to write a artefact page, for the runtime contract the instance serves. The equivalent of artifacts' `describe_capabilities`.
 
 ```ts
 input:  { topic?: "index" | "manifest" | "db" | "room" | "user" | "sample" | "assets" | "downloads"
@@ -159,7 +159,7 @@ input:  { name: string; title?: string; description?: string; idempotencyKey?: s
 output: { app: string; draftRev: 1; previewUrl: string; files: string[] }
 ```
 
-Creates the app with a draft holding three files: a minimal `index.html` (uses `quickapp.use("db")` with the null branch), `quickapp.json` (name, title, `runtime`, `db: {}`), and `instructions.md` (a skeleton with headings: purpose, data model, conventions, never do). No version is published; there is no live URL until `app_publish`. Refused with `CONFLICT` if the name exists, `INVALID` if reserved (sdk.md §4).
+Creates the app with a draft holding three files: a minimal `index.html` (uses `artefact.use("db")` with the null branch), `artefact.json` (name, title, `runtime`, `db: {}`), and `instructions.md` (a skeleton with headings: purpose, data model, conventions, never do). No version is published; there is no live URL until `app_publish`. Refused with `CONFLICT` if the name exists, `INVALID` if reserved (sdk.md §4).
 
 ### 4.4 `app_files_write`
 
@@ -180,7 +180,7 @@ input: {
 output: {
   draftRev: number;
   files: Array<{ path: string; size: number; sha256: string }>;   // the files touched
-  manifest: { valid: boolean; errors: Array<{ path: string; message: string }> }; // quickapp.json checked after the write
+  manifest: { valid: boolean; errors: Array<{ path: string; message: string }> }; // artefact.json checked after the write
   previewUrl: string;
 }
 ```
@@ -189,7 +189,7 @@ Guard rails:
 
 - `patch` edits apply in order; an `old` that occurs zero or several times refuses the whole call, naming the op and edit. This is the same discipline as artifacts' `edit_version`.
 - `baseRev` stale: `CONFLICT` with the current `draftRev`. Read what you are changing again.
-- Paths: relative, `[A-Za-z0-9._/-]`, no `..`, at most 200 characters. Reserved: anything under `_quickapp/`.
+- Paths: relative, `[A-Za-z0-9._/-]`, no `..`, at most 200 characters. Reserved: anything under `_artefact/`.
 - Caps: 2 MiB per text file, 5 MiB per base64 file in one call; 500 files and 25 MiB per version. A larger binary (a video) goes through the HTTP API (`PUT /api/v1/apps/{app}/draft/files/{path}`) or the `assets` capability.
 - Types served: by extension, from a fixed table; unknown extensions are served `application/octet-stream` with `attachment`.
 
@@ -222,7 +222,7 @@ output: {
 
 Checks before anything is written, each failure listed with its path:
 
-- `quickapp.json` valid (`MANIFEST_INVALID`), its `runtime` served (`RUNTIME_UNSUPPORTED`).
+- `artefact.json` valid (`MANIFEST_INVALID`), its `runtime` served (`RUNTIME_UNSUPPORTED`).
 - Every import points to an existing export (`INVALID`).
 - Every `network.allow` host is a hostname; every job's cron parses; every hook mapping compiles.
 - `draftRev` is the current draft (`CONFLICT`): you publish exactly what you last checked.
@@ -299,7 +299,7 @@ input:  { app: string; collection: string;
 output: same as data_list
 ```
 
-- Same query semantics as the page SDK (sdk.md §5.6); ordered queries page with `cursor` too (a quickapp addition over artifacts' MCP, which returns one page for ordered queries).
+- Same query semantics as the page SDK (sdk.md §5.6); ordered queries page with `cursor` too (a artefact addition over artifacts' MCP, which returns one page for ordered queries).
 - `collection` may be an import alias path of the form `@<app>/<collection>` only when reading through another app's export; the owner can always read any app directly by naming it in `app`.
 - A document over 100 KB returns `tooLarge: true` and no `data`; read it alone with `data_get`, which returns up to 256 KiB.
 - `asLevel` evaluates the app's rules as that level would: the way to check rules without a second account.
@@ -357,7 +357,7 @@ output: { draftRev: number; valid: boolean; errors: Array<{ index: number; messa
 
 ### 4.16 `capabilities_set`
 
-Replaces whole sections of the draft's `quickapp.json`, validated, without touching the rest of the file. The equivalent of artifacts' `declare_capabilities`, extended to the other sections.
+Replaces whole sections of the draft's `artefact.json`, validated, without touching the rest of the file. The equivalent of artifacts' `declare_capabilities`, extended to the other sections.
 
 ```ts
 input: {
@@ -376,15 +376,15 @@ A section passed replaces the section; a section absent is unchanged; `{}` clear
 ### 4.17 `template_install`
 
 ```ts
-input: { template: string;        // a bundled template ("lifeos", "habits", "blank") or an https URL of a .quickapp.json bundle
+input: { template: string;        // a bundled template ("lifeos", "habits", "blank") or an https URL of a .artefact.json bundle
          name: string; seed?: boolean /* write the template's sample data, default false */; publish?: boolean;
          idempotencyKey?: string }
 output: { app: string; draftRev: number; version?: number; previewUrl: string; seeded: number; instructions: string }
 ```
 
-A bundle is one JSON file: files (base64 where binary), `quickapp.json`, `instructions.md`, optional `seed` documents, and a SHA-256 the installer checks when the URL gives one (`#sha256=`). Templates never carry tokens or secrets. The bundle's capabilities and rules are shown in the result before publishing, so the assistant can say what the app will ask for.
+A bundle is one JSON file: files (base64 where binary), `artefact.json`, `instructions.md`, optional `seed` documents, and a SHA-256 the installer checks when the URL gives one (`#sha256=`). Templates never carry tokens or secrets. The bundle's capabilities and rules are shown in the result before publishing, so the assistant can say what the app will ask for.
 
-Moving an existing Claude artifact to quickapp needs no special tool: the assistant reads the artifact's page and declaration with its artifact tools, writes them with `app_files_write` (the declaration becomes `capabilities`, sdk.md §16), reads the artifact's data with `db_list` and writes it with `data_write`.
+Moving an existing Claude artifact to artefact needs no special tool: the assistant reads the artifact's page and declaration with its artifact tools, writes them with `app_files_write` (the declaration becomes `capabilities`, sdk.md §16), reads the artifact's data with `db_list` and writes it with `data_write`.
 
 ### 4.18 `jobs_schedule`
 
@@ -401,7 +401,7 @@ output:
   | { run: Run }
 ```
 
-- Jobs declared in `quickapp.json` (`source: "manifest"`) change only by publishing; `set` and `delete` act on runtime jobs and refuse a manifest id with `CONFLICT`.
+- Jobs declared in `artefact.json` (`source: "manifest"`) change only by publishing; `set` and `delete` act on runtime jobs and refuse a manifest id with `CONFLICT`.
 - `fetch` actions are checked against `network.allow`; secrets are referenced by name (`{{secret.NAME}}`) and set in the hub only, never through MCP.
 - A job's `notify` step needs the grant to hold `notify:send`.
 - `run` executes once now and returns the run, which is the way to test a job before waiting for its schedule.
@@ -431,11 +431,11 @@ Guard rails: through MCP a token can never hold more than the grant that creates
 
 | URI                                                  | Content                                                                                                         | MIME                |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `quickapp://guide`                                   | Index of the SDK reference for the served runtime (same text as `guide`).                                     | `text/markdown`     |
-| `quickapp://guide/{topic}`                           | One topic.                                                                                                      | `text/markdown`     |
-| `quickapp://apps/{app}/instructions.md`              | The app's `instructions.md`, draft version. **Read first.**                                                    | `text/markdown`     |
-| `quickapp://apps/{app}/manifest`                     | `quickapp.json`, live and draft, with the validation result.                                                   | `application/json`  |
-| `quickapp://apps/{app}/collections/{collection}/schema` | Declared schema if any, else an inferred one (below), with the document count.                              | `application/json`  |
+| `artefact://guide`                                   | Index of the SDK reference for the served runtime (same text as `guide`).                                     | `text/markdown`     |
+| `artefact://guide/{topic}`                           | One topic.                                                                                                      | `text/markdown`     |
+| `artefact://apps/{app}/instructions.md`              | The app's `instructions.md`, draft version. **Read first.**                                                    | `text/markdown`     |
+| `artefact://apps/{app}/manifest`                     | `artefact.json`, live and draft, with the validation result.                                                   | `application/json`  |
+| `artefact://apps/{app}/collections/{collection}/schema` | Declared schema if any, else an inferred one (below), with the document count.                              | `application/json`  |
 
 They are exposed as resource templates (`resources/templates/list`); `resources/list` returns the concrete URIs of every app in the grant. `resources/subscribe` on an `instructions.md` or a manifest notifies when another session changes it.
 
@@ -452,7 +452,7 @@ A tool error is a result with `isError: true` and `structuredContent: { error: {
 | Code                  | HTTP (API) | When                                                                                 | Page SDK equivalent |
 | --------------------- | ---------- | ------------------------------------------------------------------------------------ | ------------------- |
 | `INVALID`             | 400        | Input well formed but refused: path grammar, schema violation, reserved name.       | `invalid_argument`  |
-| `MANIFEST_INVALID`    | 400        | `quickapp.json` invalid at publish; `details.errors` lists every one.               | —                   |
+| `MANIFEST_INVALID`    | 400        | `artefact.json` invalid at publish; `details.errors` lists every one.               | —                   |
 | `RUNTIME_UNSUPPORTED` | 400        | The manifest asks for a runtime the instance does not serve.                        | —                   |
 | `UNAUTHENTICATED`     | 401        | No or expired token.                                                                 | `revoked`           |
 | `FORBIDDEN`           | 403        | Scope missing, app outside the grant, or the rules refuse the write.                | `invalid_argument` on writes |
@@ -485,7 +485,7 @@ The habit tracker of sdk.md §18, from the owner's sentence to the phone.
 sequenceDiagram
     actor O as Owner
     participant A as Assistant (MCP client)
-    participant M as quickapp /mcp
+    participant M as artefact /mcp
     participant W as Worker + app Durable Object
     participant B as Browser Rendering
 
@@ -496,7 +496,7 @@ sequenceDiagram
     A->>M: guide {topic: "db"} / {topic: "schedule"}
     A->>M: app_create {name: "habits"}
     M-->>A: draftRev 1, previewUrl, skeleton files
-    A->>M: app_files_write {baseRev 1, ops: replace index.html, quickapp.json, instructions.md}
+    A->>M: app_files_write {baseRev 1, ops: replace index.html, artefact.json, instructions.md}
     M-->>A: draftRev 2, manifest valid
     A->>M: rules_set {baseRev 2, rules, check: [...]}
     M-->>A: draftRev 3, checks, exposes: []
@@ -563,7 +563,7 @@ Conventions: `Idempotency-Key` header on every `POST`, `PUT`, `PATCH`, `DELETE` 
 
 ## 10. Ingestion: `POST /in/<app>/<hook>`
 
-Data that arrives without the assistant: an iOS shortcut posting a weight, a bank's CSV export, a scale bridge, any webhook. Each hook is declared in the app's `quickapp.json` with a small mapping, so the payload's shape stays outside the app's data shape.
+Data that arrives without the assistant: an iOS shortcut posting a weight, a bank's CSV export, a scale bridge, any webhook. Each hook is declared in the app's `artefact.json` with a small mapping, so the payload's shape stays outside the app's data shape.
 
 ### Request
 

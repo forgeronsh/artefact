@@ -1,5 +1,5 @@
 {
-  "name": "quickapp",
+  "name": "artefact",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -21,7 +21,7 @@
     "build": "moon run :build"
   },
   "devDependencies": {
-    "@quickapp/tsconfig": "workspace:*",
+    "@artefact/tsconfig": "workspace:*",
     "@moonrepo/cli": "2.6.2",
     "dependency-cruiser": "18.7.0",
     "knip": "6.42.1",

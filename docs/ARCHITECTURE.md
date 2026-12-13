@@ -1,8 +1,8 @@
-# quickapp architecture
+# artefact architecture
 
 > Status: proposal (December 13, 2026), to be validated. It derives from [`brief.md`](brief.md), which stays authoritative. Decisions and their rationale are in [`decisions/`](decisions/); this document gives the outcome. The data model is in [`data-model.md`](data-model.md), live updates in [`realtime.md`](realtime.md).
 
-This document describes **the repository that builds quickapp** and **the one Worker it deploys**. It does not describe how to write an app for quickapp; that is the in-page contract, summarised in "Capabilities" below and specified by `packages/contract`.
+This document describes **the repository that builds artefact** and **the one Worker it deploys**. It does not describe how to write an app for artefact; that is the in-page contract, summarised in "Capabilities" below and specified by `packages/contract`.
 
 Where this document relies on a Cloudflare behaviour it has not checked against the current documentation, it says **UNVERIFIED**. Each such point is a task for the first spike, not a fact.
 
@@ -17,12 +17,12 @@ flowchart LR
   end
 
   subgraph CF["Owner's Cloudflare account"]
-    W["Worker `quickapp` (Hono)<br/>routing by host: hub · app · API · MCP · OAuth · ingest"]
+    W["Worker `artefact` (Hono)<br/>routing by host: hub · app · API · MCP · OAuth · ingest"]
     subgraph DO["Durable Objects"]
       AS["AppStore, one per app<br/>SQLite: documents, change feed,<br/>subscriptions, jobs, logs<br/>WebSockets (hibernation)"]
     end
-    D1[("D1 `quickapp-registry`<br/>apps, versions, grants,<br/>tokens, sessions, audit")]
-    R2[("R2 `quickapp-files`<br/>app files by content hash,<br/>assets, raw ingests, exports")]
+    D1[("D1 `artefact-registry`<br/>apps, versions, grants,<br/>tokens, sessions, audit")]
+    R2[("R2 `artefact-files`<br/>app files by content hash,<br/>assets, raw ingests, exports")]
     KV[("KV `OAUTH_KV`<br/>OAuth grants (library storage)")]
     AIB["Anthropic API (owner key)<br/>or Workers AI binding"]
   end
@@ -43,10 +43,10 @@ One deployable, one Durable Object class, three storage bindings. Everything an 
 
 | Piece | Cloudflare product | Why it is there |
 | --- | --- | --- |
-| Worker `quickapp` | Workers (Paid plan assumed, $5 per month) | The only entry point: routing, auth, serving files, API, MCP, OAuth |
+| Worker `artefact` | Workers (Paid plan assumed, $5 per month) | The only entry point: routing, auth, serving files, API, MCP, OAuth |
 | `AppStore` | Durable Objects with SQLite storage | One strongly consistent store per app, the WebSocket hub for its viewers, its job timer (DEC-0001, DEC-0004) |
-| `quickapp-registry` | D1 | What spans apps: the registry, tokens, sessions, audit. Read by the hub in lists and filters and by the CLI (DEC-0001) |
-| `quickapp-files` | R2 | Immutable file contents by hash, uploaded assets, raw ingestion payloads, data exports |
+| `artefact-registry` | D1 | What spans apps: the registry, tokens, sessions, audit. Read by the hub in lists and filters and by the CLI (DEC-0001) |
+| `artefact-files` | R2 | Immutable file contents by hash, uploaded assets, raw ingestion payloads, data exports |
 | `OAUTH_KV` | Workers KV | Required by `@cloudflare/workers-oauth-provider` for its grants and tokens; nothing else uses it |
 | Static assets | Workers Static Assets | The built hub (Vite) and the built in-page SDK, served by the same Worker |
 | Cron Triggers | Workers | Instance housekeeping only (garbage collection, expiry, change-feed pruning); app jobs use alarms |
@@ -57,7 +57,7 @@ One deployable, one Durable Object class, three storage bindings. Everything an 
 
 ### Hosts
 
-quickapp needs a **base domain** on a zone of the owner's Cloudflare account, for example `q.example.com` or a dedicated `example-apps.net`. Each app gets its own origin under it (DEC-0002).
+artefact needs a **base domain** on a zone of the owner's Cloudflare account, for example `q.example.com` or a dedicated `example-apps.net`. Each app gets its own origin under it (DEC-0002).
 
 | Host | What answers |
 | --- | --- |
@@ -72,7 +72,7 @@ Version and draft hosts read and write the **same data** as the served version, 
 
 **Certificates (UNVERIFIED)**: Cloudflare's Universal SSL covers the apex and one level of subdomain of a zone. With `<base>` = the zone apex (`example-apps.net`), `*.example-apps.net` is covered for free. With `<base>` = a subdomain of a zone (`q.example.com`), the apps are two levels deep (`lifeos.q.example.com`) and need a certificate for `*.q.example.com` (Advanced Certificate Manager or Total TLS, a paid option). The CLI recommends a dedicated domain and refuses neither.
 
-**No custom domain**: on `quickapp.<account>.workers.dev` there are no wildcard subdomains. quickapp then runs in **path mode** (`/a/<app>/`, called trial mode in `sdk.md`), with each app served as an opaque origin through a CSP sandbox, and the features that need a real origin are off: offline cache, per-app install, per-app cookies. Path mode is for a first trial; DEC-0002 explains the trade.
+**No custom domain**: on `artefact.<account>.workers.dev` there are no wildcard subdomains. artefact then runs in **path mode** (`/a/<app>/`, called trial mode in `sdk.md`), with each app served as an opaque origin through a CSP sandbox, and the features that need a real origin are off: offline cache, per-app install, per-app cookies. Path mode is for a first trial; DEC-0002 explains the trade.
 
 ### Routes of the Worker
 
@@ -88,16 +88,16 @@ The Worker routes on the `Host` header first, then on the path. The Hono app is 
 | base | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | GET | OAuth metadata (served by the library) | none |
 | base | `/auth/*` | GET, POST | Passkey registration and sign-in, setup, sign-out, app hand-off | setup code, passkey |
 | base | `/health` | GET | Liveness and version | none |
-| app | `/_quickapp/runtime/<version>.js` | GET | The in-page runtime (built `packages/sdk`) | none (static code) |
-| app | `/_quickapp/ws` | GET (Upgrade) | WebSocket to the app's `AppStore`: snapshots, writes, room | app session cookie |
-| app | `/_quickapp/snap` | GET | Polling fallback when no socket can be opened: snapshots since a cursor | app session cookie |
-| app | `/_quickapp/sample` | POST | `sample`, streamed (server-sent events) | app session + `sample` grant |
-| app | `/_blob/<id>`, `/_quickapp/blobs` | GET, POST | The `assets` capability: read and upload (R2), the artifact URL shape for reads | app session + grant |
-| app | `/_quickapp/callback` | GET | End of the sign-in hand-off from the hub; sets the app session cookie | one-time code |
-| app | `/_quickapp/manifest.webmanifest`, `/_quickapp/sw.js`, `/_quickapp/icon-*.png` | GET | Per-app PWA, generated from `quickapp.json` | none |
+| app | `/_artefact/runtime/<version>.js` | GET | The in-page runtime (built `packages/sdk`) | none (static code) |
+| app | `/_artefact/ws` | GET (Upgrade) | WebSocket to the app's `AppStore`: snapshots, writes, room | app session cookie |
+| app | `/_artefact/snap` | GET | Polling fallback when no socket can be opened: snapshots since a cursor | app session cookie |
+| app | `/_artefact/sample` | POST | `sample`, streamed (server-sent events) | app session + `sample` grant |
+| app | `/_blob/<id>`, `/_artefact/blobs` | GET, POST | The `assets` capability: read and upload (R2), the artifact URL shape for reads | app session + grant |
+| app | `/_artefact/callback` | GET | End of the sign-in hand-off from the hub; sets the app session cookie | one-time code |
+| app | `/_artefact/manifest.webmanifest`, `/_artefact/sw.js`, `/_artefact/icon-*.png` | GET | Per-app PWA, generated from `artefact.json` | none |
 | app | `/*` | GET | The app's files from the version this host serves; `index.html` gets the SDK injected | app session for `index.html`, none for other files (see below) |
 
-Requests to `/_quickapp/ws` are upgraded by the Worker after auth, then forwarded to the `AppStore` stub with `fetch`: the Durable Object accepts the socket with the Hibernation API. Every other call to an `AppStore` (API, MCP, jobs, hub) is a **Durable Object RPC** method call (`stub.query(...)`, `stub.write(...)`), typed by the contract.
+Requests to `/_artefact/ws` are upgraded by the Worker after auth, then forwarded to the `AppStore` stub with `fetch`: the Durable Object accepts the socket with the Hibernation API. Every other call to an `AppStore` (API, MCP, jobs, hub) is a **Durable Object RPC** method call (`stub.query(...)`, `stub.write(...)`), typed by the contract.
 
 ### Durable Object classes
 
@@ -114,7 +114,7 @@ Placement: a Durable Object runs near where it was first created (UNVERIFIED for
 The Worker deploys with two built outputs as static assets, made by moon tasks before `wrangler deploy`:
 
 - `apps/hub` built by Vite into `apps/hub/dist`, served on the base host.
-- `packages/sdk` bundled for browsers (one IIFE file per runtime version, a few kB) by `Bun.build`, served at `/_quickapp/runtime/<version>.js` on app hosts. `packages/*` stay uncompiled sources per `AGENTS.md`; the bundle is an output of the Worker's build, not of the package.
+- `packages/sdk` bundled for browsers (one IIFE file per runtime version, a few kB) by `Bun.build`, served at `/_artefact/runtime/<version>.js` on app hosts. `packages/*` stay uncompiled sources per `AGENTS.md`; the bundle is an output of the Worker's build, not of the package.
 - `templates/*` copied as static assets under a non-routed prefix, read by the Worker through the `ASSETS` binding when an app is created from a template.
 
 `assets.run_worker_first` is set so that the Worker decides every request (hub fallback, app hosts, API) and calls `env.ASSETS.fetch` itself for the hub and SDK files.
@@ -122,19 +122,19 @@ The Worker deploys with two built outputs as static assets, made by moon tasks b
 ## Repository layout
 
 ```text
-quickapp/
+artefact/
 ├── apps/
-│   ├── worker/          # @quickapp/worker: the one deployable (Hono, AppStore, wrangler.jsonc)
-│   └── hub/             # @quickapp/hub: the hub UI, React + Vite SPA, built into static assets
+│   ├── worker/          # @artefact/worker: the one deployable (Hono, AppStore, wrangler.jsonc)
+│   └── hub/             # @artefact/hub: the hub UI, React + Vite SPA, built into static assets
 ├── packages/
-│   ├── contract/        # @quickapp/contract: zod routes, wire protocol, quickapp.json schema, capability types
-│   ├── core/            # @quickapp/core: neutral engine logic: path grammar, rules, query matching, diffs, cron
-│   ├── sdk/             # @quickapp/sdk: the in-page runtime (window.quickapp.use, alias window.claude.use)
-│   ├── mcp/             # @quickapp/mcp: MCP tool and resource definitions over the contract
-│   ├── cli/             # @quickapp/cli: `bunx quickapp deploy` and friends (published as the `quickapp` binary)
-│   └── tsconfig/        # @quickapp/tsconfig: compiler options
+│   ├── contract/        # @artefact/contract: zod routes, wire protocol, artefact.json schema, capability types
+│   ├── core/            # @artefact/core: neutral engine logic: path grammar, rules, query matching, diffs, cron
+│   ├── sdk/             # @artefact/sdk: the in-page runtime (window.artefact.use, alias window.claude.use)
+│   ├── mcp/             # @artefact/mcp: MCP tool and resource definitions over the contract
+│   ├── cli/             # @artefact/cli: `bunx artefact deploy` and friends (published as the `artefact` binary)
+│   └── tsconfig/        # @artefact/tsconfig: compiler options
 ├── templates/
-│   └── lifeos/          # index.html, quickapp.json, instructions.md (the app's memory for assistants), seed.json (optional)
+│   └── lifeos/          # index.html, artefact.json, instructions.md (the app's memory for assistants), seed.json (optional)
 ├── docs/                # brief, architecture, data model, realtime, decisions
 └── scripts/ · .moon/ · .github/   # tooling from forgeronsh/template
 ```
@@ -143,12 +143,12 @@ quickapp/
 | --- | --- | --- | --- |
 | `apps/worker` | Routing, auth, file serving, API, MCP endpoint, OAuth, `AppStore`, cron handler | workerd | `contract`, `core`, `mcp`, `hono`, `@cloudflare/workers-oauth-provider` |
 | `apps/hub` | The owner's interface: apps, versions, previews, data browser, grants, tokens, jobs, hooks, settings | browser | `contract` (typed client), `@forgeron/ui`, `react` |
-| `packages/contract` | The one contract: HTTP routes as data (`defineRoute`, as in StackForge's `platform-contract`), WebSocket messages, `quickapp.json` schema, error codes, capability TypeScript types | neutral | `zod` only |
+| `packages/contract` | The one contract: HTTP routes as data (`defineRoute`, as in StackForge's `platform-contract`), WebSocket messages, `artefact.json` schema, error codes, capability TypeScript types | neutral | `zod` only |
 | `packages/core` | Logic both the Durable Object and the page need: path grammar, rule evaluation, query matching and ordering, snapshot diffing, cron expression parsing | neutral, no `node:*`, no DOM | `contract` (types) |
 | `packages/sdk` | The in-page runtime: `use(name)`, the `db`, `room`, `sample`, `user`, `assets`, `downloads` namespaces, socket and offline cache | browser | `contract` (types), `core` |
 | `packages/mcp` | MCP tools (names, descriptions, input schemas, handlers written against a narrow port) and resources | neutral | `contract` |
 | `packages/cli` | `deploy`, `dev`, `domain`, `owner reset`, `token`, `export`; wraps wrangler | Node or Bun | `contract` (client) |
-| `templates/lifeos` | The first template and the reference app; an integration test of the SDK's artifact compatibility | browser | nothing (plain HTML, loads `/_quickapp/runtime/<version>.js`) |
+| `templates/lifeos` | The first template and the reference app; an integration test of the SDK's artifact compatibility | browser | nothing (plain HTML, loads `/_artefact/runtime/<version>.js`) |
 
 The hub uses `@forgeron/ui` (React, shadcn shape, tokens, `atoms.css`). Until `@forgeron/ui` is published on npm, the hub takes its components through the shadcn registry of `ui.forgeron.sh` (StackForge D-156) and records the registry version; this is a packaging detail, not an architecture choice.
 
@@ -163,7 +163,7 @@ Checked by `.dependency-cruiser.cjs`, rules to add as the packages appear:
 - `mcp` imports only `contract`; it never imports the Worker: the Worker passes it a port (`mcp-takes-a-port`);
 - `cli` imports `contract`, never `apps/worker` (it calls the deployed instance over HTTP and wrangler for provisioning);
 - `apps/hub` imports `contract` and UI libraries, never `core` internals beyond what it needs for display, never `sdk`;
-- `templates/*` import nothing from the repository: an app only knows the in-page contract served at `/_quickapp/runtime/<version>.js`.
+- `templates/*` import nothing from the repository: an app only knows the in-page contract served at `/_artefact/runtime/<version>.js`.
 
 ## How an app is served
 
@@ -179,30 +179,30 @@ sequenceDiagram
   B->>W: GET / (no app session)
   W->>B: 302 to <base>/auth/app?app=lifeos&return=/
   B->>H: GET /auth/app (owner session cookie, passkey if none)
-  H->>B: 302 to lifeos.<base>/_quickapp/callback?code=… (one-time, 60 s)
-  B->>W: GET /_quickapp/callback?code=…
+  H->>B: 302 to lifeos.<base>/_artefact/callback?code=… (one-time, 60 s)
+  B->>W: GET /_artefact/callback?code=…
   W->>D: redeem code, create app session
   W->>B: Set-Cookie __Host-q_app (host-only), 302 to /
   B->>W: GET / (app session)
   W->>D: app by slug → served version, file map, grants (cached in isolate)
   W->>R: GET files/<sha256 of index.html>
   W->>B: index.html with SDK script injected, CSP headers
-  B->>W: GET /_quickapp/runtime/<version>.js, other files (immutable, cached)
-  B->>W: GET /_quickapp/ws (Upgrade)
+  B->>W: GET /_artefact/runtime/<version>.js, other files (immutable, cached)
+  B->>W: GET /_artefact/ws (Upgrade)
   W->>B: 101, socket held by AppStore
 ```
 
 - **Files** are read from R2 by content hash (`files/<sha256>`). The version's file map is in D1 and cached in the isolate's memory keyed by `(appId, version)`, which never changes once published. Responses for files other than `index.html` carry `Cache-Control: public, max-age=31536000, immutable` on version hosts and a short `max-age` with an `ETag` (the hash) on the served host.
 - **Non-HTML files are served without a session**: they are code and static assets, like StackForge's views (D-016). Data never travels in a file. An app that must keep a file private puts it in `assets`, which checks the session.
-- **SDK injection**: the Worker inserts `<script src="/_quickapp/runtime/<version>.js"></script>` as the first child of `<head>` with `HTMLRewriter`, a classic synchronous script, so that `window.quickapp` and `window.claude` exist before any script of the app runs. LifeOS tests `window.claude && window.claude.use` synchronously at load; this keeps it working unchanged.
+- **SDK injection**: the Worker inserts `<script src="/_artefact/runtime/<version>.js"></script>` as the first child of `<head>` with `HTMLRewriter`, a classic synchronous script, so that `window.artefact` and `window.claude` exist before any script of the app runs. LifeOS tests `window.claude && window.claude.use` synchronously at load; this keeps it working unchanged.
 
 ### Origin isolation (DEC-0002)
 
 Each app runs on its own origin (`<app>.<base>`) as a top-level page, and inside the hub only as an iframe of that origin. Reasons:
 
-1. **The data boundary is the origin.** App A cannot read app B's cookie, IndexedDB, service worker or session, and cannot call B's socket with A's credentials. The browser enforces it; quickapp does not have to.
+1. **The data boundary is the origin.** App A cannot read app B's cookie, IndexedDB, service worker or session, and cannot call B's socket with A's credentials. The browser enforces it; artefact does not have to.
 2. **Real origins are what PWAs and offline need.** A service worker, IndexedDB and "add to home screen" per app require a non-opaque origin. An opaque, sandboxed origin (Claude artifacts' and StackForge views' approach) throws on IndexedDB and cannot register a service worker.
-3. **Artifacts do the same in spirit**: an artifact runs on a separate user-content domain inside a sandboxed frame. quickapp keeps the separation and drops the opaqueness, because its apps are the owner's own and need installation and offline.
+3. **Artifacts do the same in spirit**: an artifact runs on a separate user-content domain inside a sandboxed frame. artefact keeps the separation and drops the opaqueness, because its apps are the owner's own and need installation and offline.
 
 What the shared registrable domain implies, and how it is handled:
 
@@ -220,7 +220,7 @@ Response headers on an app's `index.html`:
 | `Permissions-Policy` | camera, microphone, geolocation off unless granted | Granted per app by the `media` and `geolocation` capabilities (later) |
 | `X-Content-Type-Options` | `nosniff` | |
 
-`connect-src` widens only through the `net` capability: `quickapp.json` lists hosts, the owner grants them in the hub, and the CSP then names them. This is the one place where quickapp diverges from artifacts by adding, not removing, power; it is a recorded capability with a grant.
+`connect-src` widens only through the `net` capability: `artefact.json` lists hosts, the owner grants them in the hub, and the CSP then names them. This is the one place where artefact diverges from artifacts by adding, not removing, power; it is a recorded capability with a grant.
 
 **Path mode** (no custom domain): apps are served at `<base>/a/<app>/` with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads allow-modals` added (no `allow-same-origin`), so each page has an opaque origin and cannot touch the hub. The hub hands the page a short-lived app token through the URL fragment; the SDK uses it on the socket. `IndexedDB`, service workers and per-app install are unavailable, and the SDK says `fromCache` never happens.
 
@@ -241,15 +241,15 @@ Levels and rules are those of the artifact `db` (see [`data-model.md`](data-mode
 
 ### The owner (DEC-0003)
 
-- **Setup**: `quickapp deploy` generates a one-time setup code, stores its hash as a Worker secret (`SETUP_CODE_HASH`) and prints the setup URL. The first visit with the code registers the owner's first passkey and shows ten recovery codes (stored hashed). The setup route then refuses everything.
+- **Setup**: `artefact deploy` generates a one-time setup code, stores its hash as a Worker secret (`SETUP_CODE_HASH`) and prints the setup URL. The first visit with the code registers the owner's first passkey and shows ten recovery codes (stored hashed). The setup route then refuses everything.
 - **Sign-in**: WebAuthn (passkey) on the base host. A session is a row in D1 (`sessions`) and a cookie `__Host-q_session` (HttpOnly, Secure, `SameSite=Lax`, 30 days, sliding). More passkeys can be added from the hub.
-- **Recovery**: a recovery code, or `quickapp owner reset`, which needs the owner's Cloudflare credentials (wrangler) and issues a new setup code. The Cloudflare account is the root of trust: whoever controls it controls the data anyway.
-- **Optional Cloudflare Access**: the owner may put Access in front of the base host's hub paths for a second factor policy. It must bypass `/mcp`, `/oauth/*`, `/.well-known/*`, `/api/v1/hooks/*` and the app hosts' `/_quickapp/*`, or MCP clients and ingestion break. Documented, not required.
+- **Recovery**: a recovery code, or `artefact owner reset`, which needs the owner's Cloudflare credentials (wrangler) and issues a new setup code. The Cloudflare account is the root of trust: whoever controls it controls the data anyway.
+- **Optional Cloudflare Access**: the owner may put Access in front of the base host's hub paths for a second factor policy. It must bypass `/mcp`, `/oauth/*`, `/.well-known/*`, `/api/v1/hooks/*` and the app hosts' `/_artefact/*`, or MCP clients and ingestion break. Documented, not required.
 - WebAuthn verification library: `@simplewebauthn/server` works on WebCrypto; that it runs unmodified in workerd is **UNVERIFIED** (spike).
 
 ### MCP: OAuth 2.1 with `workers-oauth-provider`
 
-`@cloudflare/workers-oauth-provider` wraps the Worker's default export. It serves `/oauth/token`, `/oauth/register` (dynamic client registration, which Claude and other MCP clients use) and the metadata documents, and calls our handler for `/oauth/authorize` and for every request with a valid bearer token on the API route it protects (`/mcp`). It stores grants and hashed tokens in KV (`OAUTH_KV`), which is why quickapp has a KV namespace.
+`@cloudflare/workers-oauth-provider` wraps the Worker's default export. It serves `/oauth/token`, `/oauth/register` (dynamic client registration, which Claude and other MCP clients use) and the metadata documents, and calls our handler for `/oauth/authorize` and for every request with a valid bearer token on the API route it protects (`/mcp`). It stores grants and hashed tokens in KV (`OAUTH_KV`), which is why artefact has a KV namespace.
 
 - `/oauth/authorize` shows the consent page in the hub's style. It requires the owner session (passkey). The owner sees the scopes requested (sensitive ones marked, untickable) and chooses all apps or some apps. The choice becomes the grant's `props`, which the library passes to the MCP handler on every call.
 - Access tokens are short-lived (1 hour) with refresh tokens; revoking a client in the hub deletes its grant through the library's API.
@@ -263,7 +263,7 @@ Levels and rules are those of the artifact `db` (see [`data-model.md`](data-mode
 
 ### Capability grants
 
-An app declares capabilities in `quickapp.json` (versioned with its files). Some take effect on declaration; some need the owner's grant once per app, in the hub. Until granted, `use(name)` resolves `null`, exactly like an artifact capability that is not granted.
+An app declares capabilities in `artefact.json` (versioned with its files). Some take effect on declaration; some need the owner's grant once per app, in the hub. Until granted, `use(name)` resolves `null`, exactly like an artifact capability that is not granted.
 
 | Capability | In-page name | Needs a grant | Why |
 | --- | --- | --- | --- |
@@ -278,17 +278,17 @@ An app declares capabilities in `quickapp.json` (versioned with its files). Some
 | Hooks | (server side) | yes | Opens an ingestion endpoint |
 | Jobs | (server side) | yes, for `sample` and `http` jobs | Runs work without a viewer |
 
-Publishing a version that declares a new capability succeeds; the MCP `publish` result lists the capabilities waiting for the owner, and the hub shows them on the app. Rollback restores the earlier `quickapp.json` and with it the earlier rules; grants stay recorded and apply again if a later version declares the capability.
+Publishing a version that declares a new capability succeeds; the MCP `publish` result lists the capabilities waiting for the owner, and the hub shows them on the app. Rollback restores the earlier `artefact.json` and with it the earlier rules; grants stay recorded and apply again if a later version declares the capability.
 
 ## Capabilities in the page
 
-The page calls `await quickapp.use(name)` (or `await claude.use(name)`, the same function) and gets the namespace or `null`. The surfaces copy the artifact runtime contract so that existing pages, prompts and skills work: `db` (`doc`, `collection`, `get`, `set`, `update`, `delete`, `where`, `orderBy`, `limit`, `onSnapshot`, `docChanges`, `metadata.fromCache`, `metadata.hasPendingWrites`, `acquire`, the error codes `invalid_argument`, `resource_exhausted`, `quota_exceeded`, `unavailable`, `revoked`, `not_granted`), `room` (`emit`, `on`, `presence`, `onPeers`, `join`), `sample` (`sample(input, opts)`, `onText`, `signal`, `tools`, `modelTier`, `cache`, `sample.json`), `user`, `assets`, `downloads`. quickapp adds `db.app(name)` for imports.
+The page calls `await artefact.use(name)` (or `await claude.use(name)`, the same function) and gets the namespace or `null`. The surfaces copy the artifact runtime contract so that existing pages, prompts and skills work: `db` (`doc`, `collection`, `get`, `set`, `update`, `delete`, `where`, `orderBy`, `limit`, `onSnapshot`, `docChanges`, `metadata.fromCache`, `metadata.hasPendingWrites`, `acquire`, the error codes `invalid_argument`, `resource_exhausted`, `quota_exceeded`, `unavailable`, `revoked`, `not_granted`), `room` (`emit`, `on`, `presence`, `onPeers`, `join`), `sample` (`sample(input, opts)`, `onText`, `signal`, `tools`, `modelTier`, `cache`, `sample.json`), `user`, `assets`, `downloads`. artefact adds `db.app(name)` for imports.
 
 `packages/contract` holds the TypeScript types of these namespaces; `templates/lifeos` must run unchanged against them, which a browser test of the template checks.
 
 ## MCP
 
-The MCP server is specified in [`mcp.md`](mcp.md), which is authoritative for tool names, inputs and outputs. In short: Streamable HTTP at `<base>/mcp`, stateless by default, nineteen tools (`guide`, `apps_list`, `app_create`, `app_files_write`, `app_file_read`, `app_publish`, `app_versions`, `app_rollback`, `app_preview`, `app_logs`, `data_get`, `data_list`, `data_query`, `data_write`, `rules_set`, `capabilities_set`, `template_install`, `jobs_schedule`, `tokens_create`) and resources (`quickapp://guide`, `quickapp://apps/{app}/instructions.md`, the manifest, inferred collection schemas).
+The MCP server is specified in [`mcp.md`](mcp.md), which is authoritative for tool names, inputs and outputs. In short: Streamable HTTP at `<base>/mcp`, stateless by default, nineteen tools (`guide`, `apps_list`, `app_create`, `app_files_write`, `app_file_read`, `app_publish`, `app_versions`, `app_rollback`, `app_preview`, `app_logs`, `data_get`, `data_list`, `data_query`, `data_write`, `rules_set`, `capabilities_set`, `template_install`, `jobs_schedule`, `tokens_create`) and resources (`artefact://guide`, `artefact://apps/{app}/instructions.md`, the manifest, inferred collection schemas).
 
 What the architecture adds:
 
@@ -303,7 +303,7 @@ The API is the contract's routes under `/api/v1`, JSON only, with the error body
 
 Ingestion (`POST /api/v1/hooks/:app/:hook`) takes data without the assistant:
 
-| Field of a hook (in `quickapp.json`, `hooks`) | Meaning |
+| Field of a hook (in `artefact.json`, `hooks`) | Meaning |
 | --- | --- |
 | `name` | Path segment of the endpoint |
 | `format` | `json` (an object or an array of objects), `form`, `csv` (header row) |
@@ -336,7 +336,7 @@ Schedules are cron expressions with an IANA time zone (`0 21 * * *`, `Europe/Par
 
 ## AI: the `sample` capability
 
-- **Routing**: the Worker's `/_quickapp/sample` (and job runs) call the Anthropic Messages API with the owner's key (`ANTHROPIC_API_KEY`, a Worker secret), streaming. With no key and the `AI` binding present, they call Workers AI; the model per tier is a setting.
+- **Routing**: the Worker's `/_artefact/sample` (and job runs) call the Anthropic Messages API with the owner's key (`ANTHROPIC_API_KEY`, a Worker secret), streaming. With no key and the `AI` binding present, they call Workers AI; the model per tier is a setting.
 - **Tiers**: `quick`, `default`, `complex` map to model ids in the instance settings; an explicit `model` from the page is honoured only if it is in the allowed list, as artifacts do (`modelApplied` reports what ran).
 - **Tools**: `opts.tools` run in the page. The SDK runs the loop: the server returns tool calls, the SDK executes the page functions and sends the results back. The server never runs app code.
 - **Budget and limits**: per app, a daily token budget (setting) and a rate limit; over budget, calls reject `rate_limited`. Usage is recorded per app per day in D1 and shown in the hub.
@@ -345,33 +345,33 @@ Schedules are cron expressions with an IANA time zone (`0 21 * * *`, `Europe/Par
 ## PWA
 
 - **Hub**: `manifest.webmanifest`, icons, and a service worker that caches the shell (Vite build output) and serves it offline; data screens say they are offline.
-- **Each app**: `/_quickapp/manifest.webmanifest` is generated from `quickapp.json` (`name`, `short_name`, `icon`, `theme_color`, `start_url: "/"`, `display: "standalone"`), and the Worker injects the `<link rel="manifest">` with the SDK. `/_quickapp/sw.js` is served with `Service-Worker-Allowed: /` and registered by the SDK at scope `/`. It precaches the served version's file list (the file map is the precache manifest, hashes as revisions) and serves the app shell offline; data offline is the SDK's IndexedDB cache ([`realtime.md`](realtime.md#offline-cache-in-the-page)).
-- A new version is picked up on the next visit: the service worker compares the served version and refreshes its cache; the page gets a `quickapp:update` event it may show.
+- **Each app**: `/_artefact/manifest.webmanifest` is generated from `artefact.json` (`name`, `short_name`, `icon`, `theme_color`, `start_url: "/"`, `display: "standalone"`), and the Worker injects the `<link rel="manifest">` with the SDK. `/_artefact/sw.js` is served with `Service-Worker-Allowed: /` and registered by the SDK at scope `/`. It precaches the served version's file list (the file map is the precache manifest, hashes as revisions) and serves the app shell offline; data offline is the SDK's IndexedDB cache ([`realtime.md`](realtime.md#offline-cache-in-the-page)).
+- A new version is picked up on the next visit: the service worker compares the served version and refreshes its cache; the page gets a `artefact:update` event it may show.
 - iOS installs a home-screen web app per origin, which is why each app has its own. Push notifications are not in v1.
 
 ## Hosting modes
 
 | | One-command deploy | Deploy to Cloudflare button | Local development |
 | --- | --- | --- | --- |
-| Command | `bunx quickapp deploy` | the button in the README | `bun run dev` (`wrangler dev`) |
+| Command | `bunx artefact deploy` | the button in the README | `bun run dev` (`wrangler dev`) |
 | Cloudflare account | the owner's (wrangler login, OAuth in the browser) | the owner's | none |
 | Creates | D1, R2 bucket, KV namespace, secrets, Worker with its Durable Object migration, routes, wildcard DNS record | the same from `wrangler.jsonc` (automatic provisioning of D1, KV and R2 by the button: **UNVERIFIED** in detail); domain set up afterwards from the hub | local D1, R2, KV and Durable Objects (Miniflare) |
 | Domain | asked interactively; writes `routes` (`<base>/*`, `*.<base>/*` with `zone_name`) and creates the `*` DNS record through the Cloudflare API | path mode until a domain is added | `localhost:8787` for the hub, `<app>.localhost:8787` for apps (browsers resolve `*.localhost` to loopback; Safari's behaviour **UNVERIFIED**) |
-| Updates | `bunx quickapp deploy` again: applies D1 migrations, deploys the new Worker; Durable Object schemas migrate on first access | redeploy from the forked repository | |
+| Updates | `bunx artefact deploy` again: applies D1 migrations, deploys the new Worker; Durable Object schemas migrate on first access | redeploy from the forked repository | |
 
-`quickapp deploy` is a thin layer over wrangler: it checks the plan (Durable Objects with SQLite are assumed available on Workers Paid; Free plan support is **UNVERIFIED**), creates what is missing, sets `SETUP_CODE_HASH` and `SESSION_SECRET`, asks for the optional `ANTHROPIC_API_KEY`, deploys, prints the setup URL. Wildcard routes need a proxied wildcard DNS record, which wrangler does not create for routes (it does for custom domains, which do not accept wildcards): hence the API call, with a token limited to DNS on that zone, used once and not stored.
+`artefact deploy` is a thin layer over wrangler: it checks the plan (Durable Objects with SQLite are assumed available on Workers Paid; Free plan support is **UNVERIFIED**), creates what is missing, sets `SETUP_CODE_HASH` and `SESSION_SECRET`, asks for the optional `ANTHROPIC_API_KEY`, deploys, prints the setup URL. Wildcard routes need a proxied wildcard DNS record, which wrangler does not create for routes (it does for custom domains, which do not accept wildcards): hence the API call, with a token limited to DNS on that zone, used once and not stored.
 
-Nothing leaves the owner's account: no telemetry, no call home. `quickapp export` writes every app's files and data as JSON plus files into a folder or an R2 object.
+Nothing leaves the owner's account: no telemetry, no call home. `artefact export` writes every app's files and data as JSON plus files into a folder or an R2 object.
 
 ## Build order
 
-1. **Contract and core**: path grammar, rules, query matching, `quickapp.json` schema, wire messages. Fully testable without workerd.
+1. **Contract and core**: path grammar, rules, query matching, `artefact.json` schema, wire messages. Fully testable without workerd.
 2. **`AppStore` and the socket**: documents, writes with versions, change feed, subscriptions, the SDK's `db` against it, LifeOS running locally on `lifeos.localhost`. The proof that matters.
 3. **Files and versions**: R2 by hash, draft, publish, rollback, version hosts, SDK injection, CSP.
 4. **Owner auth and the hub shell**: passkey, sessions, app hand-off, hub lists (apps, versions, previews).
 5. **MCP with OAuth**: the tools above; Claude builds and edits an app end to end.
 6. **Tokens and ingestion**, then **jobs**, then **`sample`**, then **PWA**, then **`room`**.
-7. **`bunx quickapp deploy`** and the button, tested on a fresh account.
+7. **`bunx artefact deploy`** and the button, tested on a fresh account.
 
 ## Open questions
 

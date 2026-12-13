@@ -3,9 +3,9 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "quickapp",
+      "name": "artefact",
       "devDependencies": {
-        "@quickapp/tsconfig": "workspace:*",
+        "@artefact/tsconfig": "workspace:*",
         "@moonrepo/cli": "2.6.2",
         "dependency-cruiser": "18.7.0",
         "knip": "6.42.1",
@@ -16,27 +16,27 @@
       },
     },
     "apps/worker": {
-      "name": "@quickapp/worker",
+      "name": "@artefact/worker",
       "version": "0.0.0",
       "dependencies": {
-        "@quickapp/core": "workspace:*",
+        "@artefact/core": "workspace:*",
         "hono": "4.13.16",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261110.1",
-        "@quickapp/tsconfig": "workspace:*",
+        "@artefact/tsconfig": "workspace:*",
         "wrangler": "4.160.0",
       },
     },
     "packages/core": {
-      "name": "@quickapp/core",
+      "name": "@artefact/core",
       "version": "0.0.0",
       "devDependencies": {
-        "@quickapp/tsconfig": "workspace:*",
+        "@artefact/tsconfig": "workspace:*",
       },
     },
     "packages/tsconfig": {
-      "name": "@quickapp/tsconfig",
+      "name": "@artefact/tsconfig",
       "version": "0.0.0",
     },
   },
@@ -117,11 +117,11 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@quickapp/core": ["@quickapp/core@workspace:packages/core"],
+    "@artefact/core": ["@artefact/core@workspace:packages/core"],
 
-    "@quickapp/tsconfig": ["@quickapp/tsconfig@workspace:packages/tsconfig"],
+    "@artefact/tsconfig": ["@artefact/tsconfig@workspace:packages/tsconfig"],
 
-    "@quickapp/worker": ["@quickapp/worker@workspace:apps/worker"],
+    "@artefact/worker": ["@artefact/worker@workspace:apps/worker"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

@@ -26,7 +26,7 @@ The hub is the owner's home from day one: a Linear-like layout (rail, sidebar, l
 - Pros: dogfoods the app model; no build; tiny.
 - Cons: `@forgeron/ui`'s components are React; without them the hub re-implements lists, panels, dialogs, command menu and forms by hand; slower to build and to keep consistent with the design system.
 
-### C. The hub as a quickapp app (an app hosted by the instance itself)
+### C. The hub as a artefact app (an app hosted by the instance itself)
 
 - Pros: maximum dogfooding; the hub updates like any app.
 - Cons: the hub manages auth, tokens and grants, so it would need powers no app has; a broken hub version could lock the owner out. Rejected for v1.

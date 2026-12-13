@@ -1,17 +1,17 @@
-# quickapp: white paper
+# artefact: white paper
 
 December 13, 2026 · Ely Delva · Working draft
 
 ## Summary
 
-quickapp is an engine you deploy to your own Cloudflare account in one command. It hosts small HTML apps, the data they keep and the live link between their viewers, and it exposes an MCP server through which an AI assistant builds, edits, previews and operates those apps. A hub, installable on a phone, shows the apps, their versions, their data and who can reach them.
+artefact is an engine you deploy to your own Cloudflare account in one command. It hosts small HTML apps, the data they keep and the live link between their viewers, and it exposes an MCP server through which an AI assistant builds, edits, previews and operates those apps. A hub, installable on a phone, shows the apps, their versions, their data and who can reach them.
 
 The bet: the most useful software a person owns will soon be written for them, on demand, by an assistant, one small app at a time. What that software needs is not a framework or an app store. It needs a place to live: a host, a database, realtime, an AI key, a way in from the outside, and a contract the assistant already knows how to use.
 
 Three things to remember:
 
-- **The artifact model, owned.** quickapp copies the contract of Claude artifacts (an HTML page that asks for capabilities by name: `db`, `room`, `sample`, `user`) so the habits, prompts and skills that already work keep working. It adds what artifacts cannot give: your data on your account, access from outside, scheduled jobs, any MCP client.
-- **One Worker, one command.** A single Worker with Durable Objects and R2, deployed with `bunx quickapp deploy`. No server to run, no build on the server, no bill beyond Cloudflare's.
+- **The artifact model, owned.** artefact copies the contract of Claude artifacts (an HTML page that asks for capabilities by name: `db`, `room`, `sample`, `user`) so the habits, prompts and skills that already work keep working. It adds what artifacts cannot give: your data on your account, access from outside, scheduled jobs, any MCP client.
+- **One Worker, one command.** A single Worker with Durable Objects and R2, deployed with `bunx artefact deploy`. No server to run, no build on the server, no bill beyond Cloudflare's.
 - **The assistant is the editor.** There is no visual builder. You talk; the assistant writes files, publishes a version, checks the preview, writes the data. The hub is where you look, approve, roll back and connect.
 
 ## The problem
@@ -38,7 +38,7 @@ Give each person an engine they own, shaped like artifacts:
 - Not a framework or a build system. Apps are buildless; a project that needs a build pushes its output.
 - Not a visual editor or a spreadsheet. The assistant edits; the hub shows and governs.
 - Not a native mobile app. The hub and each app install as web apps.
-- Not StackForge. StackForge forges a company's internal tools with an SDK of tables and actions; quickapp hosts personal HTML apps the way artifacts do. They share a method, a stack and a design language.
+- Not StackForge. StackForge forges a company's internal tools with an SDK of tables and actions; artefact hosts personal HTML apps the way artifacts do. They share a method, a stack and a design language.
 
 ## Status
 

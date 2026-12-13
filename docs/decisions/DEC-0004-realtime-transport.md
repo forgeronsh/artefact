@@ -43,7 +43,7 @@ Every `onSnapshot` must be live, writes from MCP must reach open pages, and `roo
 
 ## Decision
 
-Option A. The SDK opens `wss://<app>.<base>/_quickapp/ws`; the Worker authenticates and forwards to the `AppStore`, which accepts with `ctx.acceptWebSocket` and tags. Subscriptions (document or query) are stored in the store's `subscriptions` table; resume uses a store-wide `seq` from the change feed; the room lives on the same socket. Polling (`/_quickapp/snap`, 30 s) is the fallback. Cross-app imports open a second socket to the exporting app's store.
+Option A. The SDK opens `wss://<app>.<base>/_artefact/ws`; the Worker authenticates and forwards to the `AppStore`, which accepts with `ctx.acceptWebSocket` and tags. Subscriptions (document or query) are stored in the store's `subscriptions` table; resume uses a store-wide `seq` from the change feed; the room lives on the same socket. Polling (`/_artefact/snap`, 30 s) is the fallback. Cross-app imports open a second socket to the exporting app's store.
 
 ## Consequences
 

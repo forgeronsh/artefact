@@ -1,4 +1,4 @@
-# quickapp data model
+# artefact data model
 
 > Status: proposal (December 13, 2026), to be validated. It derives from [`brief.md`](brief.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md). Storage choices are argued in [DEC-0001](decisions/DEC-0001-storage.md). The document store copies the Claude artifact `db` capability (runtime contract 0.2.110) wherever it can; each divergence is named.
 
@@ -10,7 +10,7 @@ erDiagram
   INSTANCE ||--o{ TOKEN : issues
   APP ||--o{ VERSION : has
   VERSION ||--o{ FILE : lists
-  VERSION ||--|| MANIFEST : "declares (quickapp.json)"
+  VERSION ||--|| MANIFEST : "declares (artefact.json)"
   MANIFEST ||--o{ RULE : contains
   MANIFEST ||--o{ CAPABILITY : declares
   APP ||--o{ GRANT : "owner approved"
@@ -23,14 +23,14 @@ erDiagram
 
 | Concept | What it is | Lives in |
 | --- | --- | --- |
-| Instance | One deployment of quickapp: one owner, one base domain, its settings | D1 `instance` |
+| Instance | One deployment of artefact: one owner, one base domain, its settings | D1 `instance` |
 | App | A named, versioned set of files with its own data and origin | D1 `apps` |
 | Version | An immutable snapshot of an app's files and manifest; the draft is the one mutable version | D1 `versions` |
 | File | A path in a version pointing to content by hash | D1 (file map in `versions`), R2 (content) |
 | Collection | A path with an odd number of segments; exists while it has documents | `AppStore` SQLite (implicit) |
 | Document | A JSON object at a path with an even number of segments, with a version | `AppStore` SQLite `documents` |
-| Rule | A minimum level for reading or writing a path and what is below it | `quickapp.json` of the served version |
-| Capability | A named power a page asks for with `use(name)`, declared in `quickapp.json`, granted by the owner when it costs or exposes | `quickapp.json`, D1 `grants` |
+| Rule | A minimum level for reading or writing a path and what is below it | `artefact.json` of the served version |
+| Capability | A named power a page asks for with `use(name)`, declared in `artefact.json`, granted by the owner when it costs or exposes | `artefact.json`, D1 `grants` |
 | Token | A credential for the API: API token, OAuth grant, app session | D1 `tokens`, `sessions`; KV (OAuth) |
 | Job | A scheduled declared action of an app | `AppStore` SQLite `jobs` |
 | Event | A record of something that happened: a document change (change feed), an app log line, an audit entry | `AppStore` `changes`, `events`; D1 `audit` |
@@ -58,7 +58,7 @@ Owner credentials: `passkeys(id, owner_id, credential_id, public_key, sign_count
 | --- | --- | --- |
 | `id` | text | `app_…`; the `AppStore` key. Never changes |
 | `slug` | text, unique | host label; can be renamed (old slug redirects for 30 days) |
-| `name` | text | from `quickapp.json`, else the slug |
+| `name` | text | from `artefact.json`, else the slug |
 | `served_version` | integer, null | null until the first publish |
 | `template` | text, null | template it was created from |
 | `created_at`, `updated_at` | integer | |
@@ -72,7 +72,7 @@ Owner credentials: `passkeys(id, owner_id, credential_id, public_key, sign_count
 | `n` | integer | 1, 2, 3…; `0` is the draft |
 | `status` | text | `draft` (n = 0, mutable) or `published` (immutable) |
 | `files` | JSON | `{ "<path>": { "hash": "<sha256 hex>", "size": 1234, "type": "text/html" } }` |
-| `manifest` | JSON | parsed `quickapp.json` (also present as a file), validated by the contract schema at publish |
+| `manifest` | JSON | parsed `artefact.json` (also present as a file), validated by the contract schema at publish |
 | `note` | text | publish message (from MCP or hub) |
 | `created_at`, `created_by` | | `created_by` is a principal id |
 | `parent` | integer, null | the version the draft was started from |
@@ -85,7 +85,7 @@ Owner credentials: `passkeys(id, owner_id, credential_id, public_key, sign_count
 | --- | --- | --- |
 | path | version file map | `index.html` required; `[A-Za-z0-9._/-]`, no `..`, at most 200 files per version |
 | hash | file map, R2 key `files/<sha256>` | content-addressed: two versions sharing a file store it once |
-| size | file map | at most 10 MiB per file, 50 MiB per version (quickapp limits, below Workers' request body limit) |
+| size | file map | at most 10 MiB per file, 50 MiB per version (artefact limits, below Workers' request body limit) |
 | type | file map | from the extension; served as `Content-Type` |
 
 The hourly housekeeping deletes `files/*` objects that no version of any live app references and that are older than 24 hours (an upload in progress is not yet referenced).
@@ -125,11 +125,11 @@ Other tables of an `AppStore`:
 
 ### Rule
 
-A rule is `{ path, read?, write? }` in `quickapp.json` under `db.rules`. See [Access rules](#access-rules).
+A rule is `{ path, read?, write? }` in `artefact.json` under `db.rules`. See [Access rules](#access-rules).
 
 ### Capability and grant
 
-Declared in `quickapp.json`:
+Declared in `artefact.json`:
 
 ```json
 {
@@ -146,7 +146,7 @@ Declared in `quickapp.json`:
 }
 ```
 
-The JSON shape is the contract's `ManifestSchema`, specified field by field in [`sdk.md`](sdk.md) §4, which is authoritative for the manifest. A capability absent from `quickapp.json` makes `use(name)` resolve `null`, as an undeclared artifact capability does.
+The JSON shape is the contract's `ManifestSchema`, specified field by field in [`sdk.md`](sdk.md) §4, which is authoritative for the manifest. A capability absent from `artefact.json` makes `use(name)` resolve `null`, as an undeclared artifact capability does.
 
 D1 `grants`: `app_id`, `capability` (`sample`, `net`, `import:<app>/<collection>`, `hook:<name>`, `job:<name>`), `detail` (JSON, for example the hosts of `net`), `granted_at`, `revoked_at`.
 
@@ -172,7 +172,7 @@ D1 `grants`: `app_id`, `capability` (`sample`, `net`, `import:<app>/<collection>
 | `enabled` | integer | |
 | `next_run`, `last_run` | integer | |
 | `last_status` | text | `ok`, `error: <message>` |
-| `source` | text | `manifest` (declared in `quickapp.json`, follows the served version) or `api` (made by MCP or the hub) |
+| `source` | text | `manifest` (declared in `artefact.json`, follows the served version) or `api` (made by MCP or the hub) |
 
 `job_runs`: `id` (`<job>:<scheduled time>`, the idempotency key), `started_at`, `ended_at`, `status`, `detail`; last 200 per job.
 
@@ -189,7 +189,7 @@ D1 `grants`: `app_id`, `capability` (`sample`, `net`, `import:<app>/<collection>
 
 ```mermaid
 flowchart TB
-  subgraph D1["D1 quickapp-registry"]
+  subgraph D1["D1 artefact-registry"]
     I[instance · passkeys · recovery_codes]
     A[apps · versions · grants]
     T[sessions · handoff_codes · tokens · oauth_clients]
@@ -202,7 +202,7 @@ flowchart TB
     J[jobs · job_runs]
     E[events · idempotency · sample_cache]
   end
-  subgraph R2["R2 quickapp-files"]
+  subgraph R2["R2 artefact-files"]
     F["files/&lt;sha256&gt;"]
     AS["assets/&lt;app_id&gt;/&lt;id&gt;"]
     RAW["raw/&lt;app_id&gt;/&lt;hook&gt;/&lt;time&gt;"]
@@ -238,7 +238,7 @@ Every write goes through `AppStore.write(ops, principal, options)`, from the pag
 - `idempotencyKey` (16 to 128 characters) on MCP and API writes returns the first result on a retry.
 - `acquire` (lease) is copied from the artifact for the cases that need one writer at a time.
 
-**Divergence**: quickapp exposes each document's `version` on the page's snapshots (an addition; the artifact page API does not show it). Pages may pass `{ ifVersion }` (and `{ ifAbsent: true }` on `set`) as an optional second argument to `set`, `update` and `delete`; a failed precondition rejects with the new code `conflict` and writes nothing. Without it they keep last-writer-wins. The exact page surface (`WriteResult`, `WriteBatch`) is in [`sdk.md`](sdk.md).
+**Divergence**: artefact exposes each document's `version` on the page's snapshots (an addition; the artifact page API does not show it). Pages may pass `{ ifVersion }` (and `{ ifAbsent: true }` on `set`) as an optional second argument to `set`, `update` and `delete`; a failed precondition rejects with the new code `conflict` and writes nothing. Without it they keep last-writer-wins. The exact page surface (`WriteResult`, `WriteBatch`) is in [`sdk.md`](sdk.md).
 
 A stale `ifVersion` from MCP or the API is refused with the same `conflict` code, naming the op.
 
@@ -271,16 +271,16 @@ Rules are evaluated by `packages/core` in the `AppStore` for every read, query r
 
 ## Cross-app sharing
 
-LifeOS derived tasks from sport sessions and computed a global score across domains. In quickapp these may be separate apps. Sharing is declared on both sides and granted by the owner.
+LifeOS derived tasks from sport sessions and computed a global score across domains. In artefact these may be separate apps. Sharing is declared on both sides and granted by the owner.
 
 ```json
-// sport/quickapp.json
+// sport/artefact.json
 { "capabilities": { "db": { "exports": [
   { "collection": "sessions", "read": "view" },
   { "collection": "goals", "read": "view", "write": "interact" }
 ] } } }
 
-// dashboard/quickapp.json
+// dashboard/artefact.json
 { "capabilities": { "db": { "imports": [
   { "app": "sport", "collection": "sessions" },
   { "app": "sport", "collection": "goals", "write": true }
@@ -290,15 +290,15 @@ LifeOS derived tasks from sport sessions and computed a global score across doma
 - **Read-only by default.** An export without `write` is readable only. An import asks for `write: true` only where the export allows writes.
 - **Grant**: each import is a grant (`import:sport/sessions`) the owner approves in the hub on the importing app. Until then `db.app("sport")` resolves the collection as empty and writes fail `not_granted`.
 - **Level**: the importing page acts in the exporting app at `min(principal's level, export level)`, and the exporting app's own rules still apply on top. An export cannot open `data/users/`.
-- **In the page**: `const sport = db.app("sport")` returns a `db`-like namespace restricted to the imported collections (and their subcollections), with the same `get`, `where`, `onSnapshot`. The SDK opens a second socket to the exporting app's `AppStore` through the importing app's host (`/_quickapp/ws?store=sport`); the Worker checks the grant. No store talks to another store; each stays independent.
+- **In the page**: `const sport = db.app("sport")` returns a `db`-like namespace restricted to the imported collections (and their subcollections), with the same `get`, `where`, `onSnapshot`. The SDK opens a second socket to the exporting app's `AppStore` through the importing app's host (`/_artefact/ws?store=sport`); the Worker checks the grant. No store talks to another store; each stays independent.
 - **From MCP**: no import is needed; the assistant reads any app it is granted.
 - **Breaking an export**: removing a collection from `exports` in a new version of the exporter makes the importer's subscriptions end with `revoked`. The hub warns before publishing such a version when an importer exists.
 
 ## Limits
 
-Two kinds: quickapp's own limits, enforced by the contract and the store (stable, documented), and the platform limits they sit under (to measure).
+Two kinds: artefact's own limits, enforced by the contract and the store (stable, documented), and the platform limits they sit under (to measure).
 
-| Limit | quickapp value | Error | Platform limit it sits under |
+| Limit | artefact value | Error | Platform limit it sits under |
 | --- | --- | --- | --- |
 | Document body | 256 KiB serialized, 32 levels deep, a JSON object | `invalid_argument` | DO SQLite maximum string or blob size, believed 2 MB (**UNVERIFIED**) |
 | Documents per app | 100,000 (setting; the artifact caps at 25,000) | `quota_exceeded` | |
@@ -320,9 +320,9 @@ Three different things migrate.
 
 | What | How | When |
 | --- | --- | --- |
-| D1 registry schema | SQL files in `apps/worker/migrations/`, applied by `wrangler d1 migrations apply` (D1's built-in tracking) | `quickapp deploy`, before the new Worker goes live; additive changes only within a minor version, so the old Worker keeps working during the deploy |
+| D1 registry schema | SQL files in `apps/worker/migrations/`, applied by `wrangler d1 migrations apply` (D1's built-in tracking) | `artefact deploy`, before the new Worker goes live; additive changes only within a minor version, so the old Worker keeps working during the deploy |
 | `AppStore` SQLite schema | An ordered list of SQL steps in `apps/worker/src/app-store/migrations.ts`; the constructor runs the missing ones inside `blockConcurrencyWhile`, recording `schema_version` in `meta` | On the first access of each store after a deploy; every store migrates lazily and independently |
 | Durable Object classes | `migrations` in `wrangler.jsonc` (`new_sqlite_classes: ["AppStore"]`), renames and deletions per Cloudflare's rules | With the deploy that adds or renames the class |
-| An app's data shape | No server-side migration code. The assistant migrates through MCP: an export first (a snapshot in R2, from the hub, the CLI `quickapp export --app <name>` or `POST /api/v1/apps/{app}/export`), then `data_query` and `data_write` batches with `ifVersion`, then `app_publish` of the page that reads the new shape. Pages should read old shapes tolerantly | When an app changes |
+| An app's data shape | No server-side migration code. The assistant migrates through MCP: an export first (a snapshot in R2, from the hub, the CLI `artefact export --app <name>` or `POST /api/v1/apps/{app}/export`), then `data_query` and `data_write` batches with `ifVersion`, then `app_publish` of the page that reads the new shape. Pages should read old shapes tolerantly | When an app changes |
 
 **Restoring an app's data**: a restore (hub or CLI, owner only, not an MCP tool) loads an export back (replacing the collections it holds, as one write per batch of 50, each recorded in the change feed so open pages update). Durable Object SQLite also offers point-in-time recovery (`getBookmarkForTime`, `onNextSessionRestoreBookmark`, 30 days, as documented in 2025; **UNVERIFIED** for December 2026); the hub may expose it as "restore this app's data to a time", with the warning that it rewinds everything in the store, change feed included, and forces every open page to reload its snapshots.

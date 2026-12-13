@@ -1,8 +1,8 @@
-# quickapp on the home screen (PWA)
+# artefact on the home screen (PWA)
 
 > Status: proposal (13 December 2026), derived from [brief.md](brief.md) (point 8) and [sdk.md](sdk.md). Platform behaviour changes with browser releases: every statement about iOS, Android or a browser carries a confidence mark, and **UNVERIFIED** ones must be tested on real devices before they shape the build.
 
-The PWA is quickapp's mobile app (brief, "will not do": no native app). This document says what can be installed, how the instance generates the manifest and icons, what the service worker caches and what it leaves to the runtime, how sign-in survives installation, and what iOS does not allow.
+The PWA is artefact's mobile app (brief, "will not do": no native app). This document says what can be installed, how the instance generates the manifest and icons, what the service worker caches and what it leaves to the runtime, how sign-in survives installation, and what iOS does not allow.
 
 Confidence marks: **[sure]** documented by the vendor or long-standing behaviour; **[likely]** widely reported, not re-checked for this document; **UNVERIFIED** to test before relying on it.
 
@@ -33,17 +33,17 @@ Confidence marks: **[sure]** documented by the vendor or long-standing behaviour
 
 A manifest's identity and a service worker's scope are both bound to the origin [sure], which is the main reason apps get their own origin rather than a path.
 
-Every quickapp origin also sends `X-Robots-Tag: noindex`: an instance is private.
+Every artefact origin also sends `X-Robots-Tag: noindex`: an instance is private.
 
 ## 2. Tags the instance adds to a page
 
 When it serves the entry HTML of a live version, the Worker adds to `<head>` (with `HTMLRewriter`), **only the tags the page does not already have**:
 
 ```html
-<script src="/_quickapp/runtime/1.0.3.js"></script>
-<link rel="manifest" href="/_quickapp/manifest.webmanifest?v=7" />
-<link rel="apple-touch-icon" href="/_quickapp/icons/7/apple-180.png" />
-<link rel="icon" href="/_quickapp/icons/7/favicon.svg" type="image/svg+xml" />
+<script src="/_artefact/runtime/1.0.3.js"></script>
+<link rel="manifest" href="/_artefact/manifest.webmanifest?v=7" />
+<link rel="apple-touch-icon" href="/_artefact/icons/7/apple-180.png" />
+<link rel="icon" href="/_artefact/icons/7/favicon.svg" type="image/svg+xml" />
 <meta name="theme-color" content="#0b0b0c" />
 <meta name="apple-mobile-web-app-title" content="Habits" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -58,7 +58,7 @@ When it serves the entry HTML of a live version, the Worker adds to `<head>` (wi
 
 ## 3. The manifest
 
-Served at `/_quickapp/manifest.webmanifest` on each app origin, generated per live version from `quickapp.json` (`pwa` section, then `title`, `description`), cached with the version.
+Served at `/_artefact/manifest.webmanifest` on each app origin, generated per live version from `artefact.json` (`pwa` section, then `title`, `description`), cached with the version.
 
 ```json
 {
@@ -73,21 +73,21 @@ Served at `/_quickapp/manifest.webmanifest` on each app origin, generated per li
   "theme_color": "#0b0b0c",
   "lang": "en",
   "icons": [
-    { "src": "/_quickapp/icons/7/any-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/_quickapp/icons/7/any-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/_quickapp/icons/7/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/_artefact/icons/7/any-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/_artefact/icons/7/any-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/_artefact/icons/7/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [{ "name": "Today", "url": "/#today" }]
 }
 ```
 
-| `quickapp.json` `pwa` key | Manifest field        | Default                                    | Notes                                                                                     |
+| `artefact.json` `pwa` key | Manifest field        | Default                                    | Notes                                                                                     |
 | ------------------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | —                         | `id`                  | `"/"`                                      | Fixed: the identity of the installed app must not change across versions [sure for Chromium; iOS identity rules UNVERIFIED]. |
 | `name`                    | `name`                | `title`                                    |                                                                                           |
 | `short_name`              | `short_name`          | `name` cut at 12 characters                | Under the home-screen icon.                                                               |
 | `description`             | `description`         | `description`                              |                                                                                           |
-| `start_url`               | `start_url`           | `"/?source=pwa"`                           | Must be in scope. `source=pwa` lets the runtime set `quickapp.app.standalone`, together with `matchMedia("(display-mode: standalone)")` and, on iOS, `navigator.standalone`. |
+| `start_url`               | `start_url`           | `"/?source=pwa"`                           | Must be in scope. `source=pwa` lets the runtime set `artefact.app.standalone`, together with `matchMedia("(display-mode: standalone)")` and, on iOS, `navigator.standalone`. |
 | —                         | `scope`               | `"/"`                                      | The whole app origin.                                                                     |
 | `display`                 | `display`             | `"standalone"`                             | `fullscreen` and `minimal-ui` accepted; iOS treats values other than `standalone` inconsistently (UNVERIFIED per value). |
 | `orientation`             | `orientation`         | absent                                     | Honoured by Android installed apps [likely]; iOS support UNVERIFIED.                     |
@@ -128,10 +128,10 @@ The service worker makes the **shell** available offline. **Data** is not its jo
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Navigation (`index.html`, other HTML of the version) | **Network first**, 3-second timeout, then the cached copy of the live version's HTML.                       |
 | The version's own files (JS, CSS, images, fonts)    | **Precached** at install from the version's file list; served cache first.                                  |
-| `/_quickapp/runtime/<x.y.z>.js`                      | Cache first: the URL is immutable.                                                                           |
-| `/_quickapp/manifest.webmanifest`, icons             | Precached with the version.                                                                                  |
+| `/_artefact/runtime/<x.y.z>.js`                      | Cache first: the URL is immutable.                                                                           |
+| `/_artefact/manifest.webmanifest`, icons             | Precached with the version.                                                                                  |
 | `/_blob/<id>` (assets)                               | Cache first, runtime cache capped at 100 MB, least recently used out: an asset id never changes content.    |
-| `/_quickapp/api/*`, auth, `/_quickapp/ws`            | Never cached. (A WebSocket is not interceptable by a service worker anyway [sure].)                        |
+| `/_artefact/api/*`, auth, `/_artefact/ws`            | Never cached. (A WebSocket is not interceptable by a service worker anyway [sure].)                        |
 | Cross-origin scripts and styles (CDN libraries)      | Stale-while-revalidate, only for hosts listed in `pwa.cache.hosts`; by default the hosts of `<script src>` and `<link rel=stylesheet>` found in the version's HTML at publish. |
 | Anything else                                        | Network only.                                                                                                |
 
@@ -139,7 +139,7 @@ Cross-origin caching has a cost: a response fetched without CORS is opaque, the 
 
 ### 5.2 One worker per app, generated
 
-- Served at `/_quickapp/sw.js` on the live origin only, generated by the Worker for the live version. Its body embeds the version number and the precache list (paths with SHA-256), so a new version changes its bytes and the browser installs it [sure: byte comparison drives updates].
+- Served at `/_artefact/sw.js` on the live origin only, generated by the Worker for the live version. Its body embeds the version number and the precache list (paths with SHA-256), so a new version changes its bytes and the browser installs it [sure: byte comparison drives updates].
 - Registered by the runtime with scope `/`, after the page's first load, never on preview origins.
 - An app cannot ship its own service worker at `/sw.js` in v1: two workers on one scope fight. Open question 2 covers extension points.
 - Caches are named `qa-<app>-v<N>` (shell) and `qa-<app>-blobs` (assets).
@@ -159,9 +159,9 @@ The same worker handles `push` (shows the notification sent by `notify` or a job
 
 ## 6. iOS and iPadOS
 
-What a quickapp user meets on an iPhone. Figures are for iOS 16.4 and later unless stated; the instance does not support older versions.
+What a artefact user meets on an iPhone. Figures are for iOS 16.4 and later unless stated; the instance does not support older versions.
 
-| Topic                         | Behaviour                                                                                                                                                                                        | Mark          | What quickapp does                                                                                       |
+| Topic                         | Behaviour                                                                                                                                                                                        | Mark          | What artefact does                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------- |
 | Installing                    | No install prompt (`beforeinstallprompt` does not exist). The user uses Share, then Add to Home Screen.                                                                                          | sure          | The hub and each app show a short "Add to Home Screen" hint on iOS when not standalone, dismissable.    |
 | Browsers                      | Since iOS 16.4, Add to Home Screen is also offered by third-party browsers (they all use WebKit).                                                                                               | likely        | Instructions mention Safari first.                                                                       |
@@ -174,7 +174,7 @@ What a quickapp user meets on an iPhone. Figures are for iOS 16.4 and later unle
 | Background work               | No Background Sync, no Periodic Background Sync. Scripts are suspended soon after the app leaves the foreground; the WebSocket drops.                                                          | sure          | Queued writes replay when the app is next opened. The runtime reconnects and resumes listeners on `visibilitychange` and `pageshow`. Jobs (sdk.md §13) run on the instance, not on the phone. |
 | Manifest fields               | `name`, `short_name`, `icons` (since iOS 15.4), `start_url`, `scope`, `display`, `theme_color` are read; `apple-touch-icon` takes precedence for the icon; `shortcuts` are ignored.            | likely        | Send both the manifest icons and `apple-touch-icon`.                                                    |
 | Splash screen                 | iOS does not build a launch screen from the manifest; it uses `apple-touch-startup-image` links, one per device size, or shows a plain screen.                                                 | likely        | Not generated in v1 (open question 3). The app's `background_color` on `<html>` keeps the flash short. |
-| Navigation                    | Standalone mode has no back button and no URL bar. Links to another origin, including another quickapp app or the hub, open in an in-app browser sheet, not in the other installed app.         | likely        | Cross-app views use imports (sdk.md §5.9), not links. Apps provide their own back navigation.           |
+| Navigation                    | Standalone mode has no back button and no URL bar. Links to another origin, including another artefact app or the hub, open in an in-app browser sheet, not in the other installed app.         | likely        | Cross-app views use imports (sdk.md §5.9), not links. Apps provide their own back navigation.           |
 | Opening another installed app | A link cannot launch a different Home Screen web app.                                                                                                                                             | likely        | The hub does not try; it offers "Open" (browser sheet) and "Install" hints.                              |
 | Dictation                     | `webkitSpeechRecognition` exists in Safari; whether it works inside a Home Screen web app has varied.                                                                                          | UNVERIFIED    | `use("dictation")` resolves `null` if the API is missing; pages keep typing available.                  |
 | Downloads                     | `<a download>` in standalone mode may preview instead of saving.                                                                                                                                 | UNVERIFIED    | The `downloads` capability falls back to the Web Share API with a file (sdk.md §10).                    |
@@ -199,14 +199,14 @@ Installed apps must sign in where they run, because an installed iOS app has its
 
 Proposal, to align with the architecture document:
 
-- **Passkeys scoped to the base domain.** The owner's passkey is registered with relying party id `example.com`. WebAuthn allows any subdomain to use a passkey whose RP id is a registrable suffix of its origin [sure: WebAuthn RP id rules], so `habits.example.com` signs in with the same passkey through its own `/_quickapp/signin` page, with no redirect to the hub. Whether passkey prompts work inside an iOS Home Screen web app is **UNVERIFIED**; it must be tested first.
+- **Passkeys scoped to the base domain.** The owner's passkey is registered with relying party id `example.com`. WebAuthn allows any subdomain to use a passkey whose RP id is a registrable suffix of its origin [sure: WebAuthn RP id rules], so `habits.example.com` signs in with the same passkey through its own `/_artefact/signin` page, with no redirect to the hub. Whether passkey prompts work inside an iOS Home Screen web app is **UNVERIFIED**; it must be tested first.
 - **Pairing code** as fallback: the hub shows a six-digit code valid 5 minutes; the installed app's sign-in page accepts it and receives a session.
 - The session is a host-only, `HttpOnly`, `Secure`, `SameSite=Lax` cookie on the app's origin, sliding 90 days, so an installed app rarely asks again.
 - Offline with an expired session, the app still opens on its cached shell and data (read only from the cache); writes queue; the runtime fires `signedout` when the server refuses, and the page offers sign-in.
 
 ## 9. The hub as a PWA
 
-- Installable at `https://example.com/`, with its own generated manifest (name from instance settings, default "quickapp"), icon set (§4) and service worker caching the hub's shell.
+- Installable at `https://example.com/`, with its own generated manifest (name from instance settings, default "artefact"), icon set (§4) and service worker caching the hub's shell.
 - `shortcuts`: the four most recently opened apps (Android and desktop only).
 - Push for instance alerts the owner opts into: a job failing three times, a hook rejecting deliveries, a quota near full, a new MCP grant.
 - The hub lists apps and opens them on their own origin. It does not frame them: they would lose installability and their own storage. On iOS, opening an app from the installed hub shows the browser sheet (§6); the hub's app page therefore leads with "Add to Home Screen" for apps used daily.

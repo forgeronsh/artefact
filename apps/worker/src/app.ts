@@ -1,4 +1,4 @@
-import { greet } from "@quickapp/core";
+import { greet } from "@artefact/core";
 import { Hono } from "hono";
 import type { Env } from "./env.ts";
 

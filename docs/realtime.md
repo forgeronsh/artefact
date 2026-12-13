@@ -1,8 +1,8 @@
-# quickapp realtime
+# artefact realtime
 
 > Status: proposal (December 13, 2026), to be validated. It derives from [`brief.md`](brief.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`data-model.md`](data-model.md). The transport choice is argued in [DEC-0004](decisions/DEC-0004-realtime-transport.md).
 
-Every `onSnapshot` in a quickapp page is live. A page opens **one WebSocket** to its app's `AppStore` Durable Object and multiplexes every subscription, every write and the room over it. The `AppStore` holds the socket with the Hibernation API, so an open page that does nothing costs no Durable Object duration.
+Every `onSnapshot` in a artefact page is live. A page opens **one WebSocket** to its app's `AppStore` Durable Object and multiplexes every subscription, every write and the room over it. The `AppStore` holds the socket with the Hibernation API, so an open page that does nothing costs no Durable Object duration.
 
 ## End to end
 
@@ -14,7 +14,7 @@ sequenceDiagram
   participant S as AppStore (DO)
   P->>C: read cached snapshots of the 27 queries
   C-->>P: deliver with fromCache: true
-  P->>W: GET /_quickapp/ws (Upgrade, app session cookie)
+  P->>W: GET /_artefact/ws (Upgrade, app session cookie)
   W->>W: check session, app, version
   W->>S: fetch(request) with principal header
   S->>S: acceptWebSocket(ws, [conn, "room:main"]), store attachment
@@ -105,7 +105,7 @@ flowchart TD
 - Resume sends the **current** body of each changed document, not every intermediate state: a document changed ten times while offline arrives once.
 - For a window (orderBy plus limit), resume is always a `snapshot`: membership of a window cannot be derived from the feed cheaply.
 - A changed rule (new served version) or a revoked grant ends affected subscriptions with `revoked`, and the store closes sockets whose session is no longer valid (it is told by the Worker on publish and on session revocation, through RPC).
-- If the socket cannot be opened at all, the SDK falls back to polling `GET /_quickapp/snap` every 30 seconds in the foreground (the artifact runtime does the same, "periodic refresh about 30 s"), with the same callbacks.
+- If the socket cannot be opened at all, the SDK falls back to polling `GET /_artefact/snap` every 30 seconds in the foreground (the artifact runtime does the same, "periodic refresh about 30 s"), with the same callbacks.
 
 ## Offline cache in the page
 
@@ -128,7 +128,7 @@ The `room` capability copies the artifact's: `emit(topic, data)`, `on(topic, fn)
 
 - **Where**: in the same `AppStore`, over the same socket. A room is a socket tag (`room:<name>`) given at `acceptWebSocket` or on `room.join`. Fan-out uses `getWebSockets("room:<name>")`, which works after hibernation. Tags are fixed at accept time (**UNVERIFIED**); if so, joining a room later is tracked in the attachment and the `subscriptions` table instead, and fan-out filters `getWebSockets()`.
 - **Presence state** is kept in the socket's attachment when small (under 1 KB), otherwise in an in-memory map restored as empty after a wake (clients resend presence on `hello`). Presence is no authority: it is what the page said.
-- **Topics**: as in the artifact, event topics are open to `admin` and up by default; `quickapp.json` opens a topic to `interact` (`{ room: { topics: { move: "interact" } } }`). `view` never emits.
+- **Topics**: as in the artifact, event topics are open to `admin` and up by default; `artefact.json` opens a topic to `interact` (`{ room: { topics: { move: "interact" } } }`). `view` never emits.
 - **Agents**: an MCP client can `emit` to a room through the API (`POST /api/v1/apps/:app/room/:room/emit`) with `kind: "agent"`, which is how the assistant could nudge an open page. Not a v1 priority.
 - **Rate**: 30 messages per second per socket, messages up to 16 KB; over that, dropped with a `room.error`.
 
@@ -138,7 +138,7 @@ For one owner, the numbers are small; they matter only to show that nothing grow
 
 | Factor | Bound | Note |
 | --- | --- | --- |
-| Sockets per app | 256 (quickapp limit) | One per open page or device; LifeOS has 2 to 4 |
+| Sockets per app | 256 (artefact limit) | One per open page or device; LifeOS has 2 to 4 |
 | Subscriptions per socket | 64 | |
 | Work per write | changed docs × subscriptions on their collections | A match is an in-memory predicate; windows re-run one indexed SQL query |
 | Outbound messages per write | at most one per (socket, subscription) touched | |
@@ -174,7 +174,7 @@ sequenceDiagram
 
 There is one write path. An MCP write, an API call, an ingestion hook, a job and a page write all end in `AppStore.write`, so every open page updates within one round trip of the commit, and the change feed records who wrote (`actor`: the grant, token, hook or job id). The hub shows recent changes per app from the same feed.
 
-Publishing a new version is not a data change: the Worker tells the store (RPC `versionChanged`), which sends a `version` message on every socket. The SDK fires `quickapp:update` on `window`; the page decides whether to reload. Rules from the new manifest apply to the next call, and subscriptions the new rules hide end with `revoked`, as in the artifact ("the rules in force are those of the version readers are served").
+Publishing a new version is not a data change: the Worker tells the store (RPC `versionChanged`), which sends a `version` message on every socket. The SDK fires `artefact:update` on `window`; the page decides whether to reload. Rules from the new manifest apply to the next call, and subscriptions the new rules hide end with `revoked`, as in the artifact ("the rules in force are those of the version readers are served").
 
 ## Testing
 

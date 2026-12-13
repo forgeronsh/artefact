@@ -12,7 +12,7 @@ amended_by = []
 
 ## Context
 
-quickapp serves HTML written by an assistant, often loading CDN libraries and rendering user data (journal entries, bank labels). Apps must not reach each other's data or the hub's session. The brief also asks that each app be installable on its own as a PWA and that apps work offline, which needs a service worker and IndexedDB. Claude artifacts run on a separate user-content domain inside a sandboxed frame; StackForge views (D-016) are served with `CSP: sandbox` without `allow-same-origin`, an opaque origin.
+artefact serves HTML written by an assistant, often loading CDN libraries and rendering user data (journal entries, bank labels). Apps must not reach each other's data or the hub's session. The brief also asks that each app be installable on its own as a PWA and that apps work offline, which needs a service worker and IndexedDB. Claude artifacts run on a separate user-content domain inside a sandboxed frame; StackForge views (D-016) are served with `CSP: sandbox` without `allow-same-origin`, an opaque origin.
 
 ## Options
 
@@ -42,7 +42,7 @@ Option A by default: each app on `<app>.<base>`, versions on `v<n>--<app>.<base>
 
 ## Consequences
 
-- `quickapp deploy` asks for a domain and sets up routes and the wildcard DNS record; the recommended setup is a dedicated domain used at its apex.
+- `artefact deploy` asks for a domain and sets up routes and the wildcard DNS record; the recommended setup is a dedicated domain used at its apex.
 - The sign-in hand-off (hub to app host, one-time code, host-only app session) is part of v1.
 - The SDK has two modes (origin and path); the path mode is tested but second-class.
 - Local development relies on `*.localhost` resolving to loopback.

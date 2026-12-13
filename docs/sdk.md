@@ -1,15 +1,15 @@
-# quickapp in-page SDK
+# artefact in-page SDK
 
-> Status: proposal (13 December 2026), derived from [brief.md](brief.md). Runtime contract `1.0.0-draft`. Every name, limit and code here is to be validated and recorded in [decisions/](decisions/) before it is built. Where quickapp behaves like Claude artifacts, this document says so; where it diverges, it says why, and the divergence is a decision to record.
+> Status: proposal (13 December 2026), derived from [brief.md](brief.md). Runtime contract `1.0.0-draft`. Every name, limit and code here is to be validated and recorded in [decisions/](decisions/) before it is built. Where artefact behaves like Claude artifacts, this document says so; where it diverges, it says why, and the divergence is a decision to record.
 
-This document is the contract between a page and the quickapp instance that serves it: the global the page finds, the manifest that says what it may use, each capability, the errors, how the contract is versioned and how an app is tested without an instance. [mcp.md](mcp.md) is the same contract seen from the assistant, [pwa.md](pwa.md) from the phone's home screen. Storage and fan-out internals belong to `data-model.md` and `realtime.md`.
+This document is the contract between a page and the artefact instance that serves it: the global the page finds, the manifest that says what it may use, each capability, the errors, how the contract is versioned and how an app is tested without an instance. [mcp.md](mcp.md) is the same contract seen from the assistant, [pwa.md](pwa.md) from the phone's home screen. Storage and fan-out internals belong to `data-model.md` and `realtime.md`.
 
 ## Contents
 
 1. [Concepts](#1-concepts)
 2. [Where an app runs](#2-where-an-app-runs)
-3. [The global: `quickapp.use(name)`](#3-the-global-quickappusename)
-4. [The manifest: `quickapp.json`](#4-the-manifest-quickappjson)
+3. [The global: `artefact.use(name)`](#3-the-global-artefactusename)
+4. [The manifest: `artefact.json`](#4-the-manifest-artefactjson)
 5. [`db`](#5-db)
 6. [`room`](#6-room)
 7. [`user`](#7-user)
@@ -33,11 +33,11 @@ This document is the contract between a page and the quickapp instance that serv
 
 | Concept        | Definition                                                                                                                                                      |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Instance**   | One quickapp deployment on one Cloudflare account, with one owner. One base domain (`example.com`).                                                              |
-| **App**        | A named set of files (`index.html` first, `quickapp.json` beside it) with its own data, rules and jobs. Name `[a-z0-9-]`, 2 to 32 characters.                    |
+| **Instance**   | One artefact deployment on one Cloudflare account, with one owner. One base domain (`example.com`).                                                              |
+| **App**        | A named set of files (`index.html` first, `artefact.json` beside it) with its own data, rules and jobs. Name `[a-z0-9-]`, 2 to 32 characters.                    |
 | **Draft**      | The one mutable working copy of an app's files. The assistant writes here.                                                                                     |
 | **Version**    | An immutable snapshot of the draft, numbered `1, 2, 3…`. Exactly one version is **live**; every version keeps its own preview URL.                            |
-| **Capability** | A named namespace the page asks for (`db`, `room`, `sample`…). Declared in `quickapp.json`; absent from it means `use()` resolves `null`.                        |
+| **Capability** | A named namespace the page asks for (`db`, `room`, `sample`…). Declared in `artefact.json`; absent from it means `use()` resolves `null`.                        |
 | **Collection** | Odd-length path (`habits`, `boards/b1/columns`). Holds documents. Not created explicitly.                                                                     |
 | **Document**   | Even-length path (`habits/h1`). A JSON object with a server-assigned `version` (integer, starts at 1).                                                         |
 | **Rule**       | A minimum level (`view` < `interact` < `admin` < `owner`, plus `self`) to read or write at a path and below. Same model as artifacts.                          |
@@ -68,7 +68,7 @@ https://example.com/                 hub (or hub.example.com, see below)
 https://habits.example.com/          app "habits", live version
 https://v7--habits.example.com/      app "habits", version 7 (preview)
 https://draft--habits.example.com/   app "habits", current draft (preview)
-https://habits.example.com/_quickapp/  reserved: runtime script, WebSocket, auth, blobs, manifest
+https://habits.example.com/_artefact/  reserved: runtime script, WebSocket, auth, blobs, manifest
 ```
 
 Why its own origin (a divergence: artifacts run in a sandboxed iframe under claude.ai):
@@ -80,15 +80,15 @@ Why its own origin (a divergence: artifacts run in a sandboxed iframe under clau
 Requirements and fallback:
 
 - Per-app origins need a domain on Cloudflare with a proxied wildcard DNS record (`*.example.com`) and a Worker route `*.example.com/*`. Cloudflare's free Universal SSL certificate covers the apex and one level of subdomains, so `v7--habits.example.com` (one level, `--` as separator) is covered and `v7.habits.example.com` (two levels) would not be.
-- On `*.workers.dev` alone there are no wildcard subdomains. quickapp then serves apps under paths (`/a/habits/`) on one origin: **trial mode**. In trial mode every app shares the hub's origin and therefore its trust; `quickapp deploy` says so and the hub shows a banner. It is not the supported way to run several apps.
-- Preview origins (`vN--`, `draft--`) read and write the **same data** as the live version, as artifact versions do. `app_preview` opens them read-only by default (mcp.md §4.9); a page sees `quickapp.app.readonly === true` and every write rejects `read_only`.
+- On `*.workers.dev` alone there are no wildcard subdomains. artefact then serves apps under paths (`/a/habits/`) on one origin: **trial mode**. In trial mode every app shares the hub's origin and therefore its trust; `artefact deploy` says so and the hub shows a banner. It is not the supported way to run several apps.
+- Preview origins (`vN--`, `draft--`) read and write the **same data** as the live version, as artifact versions do. `app_preview` opens them read-only by default (mcp.md §4.9); a page sees `artefact.app.readonly === true` and every write rejects `read_only`.
 
-The instance's Worker serves each HTML file of a version and inserts, as the first child of `<head>`, one `<script src="/_quickapp/runtime/1.x.y.js">` (Workers `HTMLRewriter`). A page that wants to place it itself sets `"inject": false` in its manifest and includes `/_quickapp/runtime.js`.
+The instance's Worker serves each HTML file of a version and inserts, as the first child of `<head>`, one `<script src="/_artefact/runtime/1.x.y.js">` (Workers `HTMLRewriter`). A page that wants to place it itself sets `"inject": false` in its manifest and includes `/_artefact/runtime.js`.
 
-## 3. The global: `quickapp.use(name)`
+## 3. The global: `artefact.use(name)`
 
 ```ts
-interface Quickapp {
+interface Artefact {
   /** Resolves the capability's namespace, or null. Never rejects. Memoized: a second call is free. */
   use<K extends keyof Capabilities>(name: K): Promise<Capabilities[K] | null>;
   /** The contract served to this page. */
@@ -108,28 +108,28 @@ interface Quickapp {
 
 Rules the page must follow, the same as artifacts:
 
-- `use()` resolves `null` when the capability is not declared in `quickapp.json`, unknown, unsupported by this browser (`dictation`, `notify`), or when the viewer is signed out. The page cannot tell these apart, by design: branch on `null` and render without the feature.
+- `use()` resolves `null` when the capability is not declared in `artefact.json`, unknown, unsupported by this browser (`dictation`, `notify`), or when the viewer is signed out. The page cannot tell these apart, by design: branch on `null` and render without the feature.
 - `use()` never rejects and never prompts. A permission prompt, a refusal or a rate limit arrives on the **first call** of the namespace, as a rejected promise with a `code` (§14).
-- Never read `window.quickapp.db` or any member other than those above. The namespaces exist only behind `use()`.
+- Never read `window.artefact.db` or any member other than those above. The namespaces exist only behind `use()`.
 - The resolved namespace is frozen. Keep the reference, call its functions, wrap it for your helpers; never assign to it.
-- Do not assume `use()` resolves within the script's first run. In quickapp it usually resolves in a few milliseconds (the runtime is a same-origin script), but the contract is asynchronous: render first, light features up when the promise resolves.
+- Do not assume `use()` resolves within the script's first run. In artefact it usually resolves in a few milliseconds (the runtime is a same-origin script), but the contract is asynchronous: render first, light features up when the promise resolves.
 - Values from `db`, `room`, `sample`, hooks or other apps are data, never markup: set them with `textContent`, or escape them before they join an HTML string.
 
 ```js
-const db = await quickapp.use("db");
+const db = await artefact.use("db");
 if (!db) {
   showSignedOut();
   return;
 }
 ```
 
-## 4. The manifest: `quickapp.json`
+## 4. The manifest: `artefact.json`
 
-`quickapp.json` sits next to `index.html`. It is the single declaration read by the Worker (serving, rules, hooks, jobs), the runtime (which capabilities exist), the MCP server (validation, resources) and the hub (what the app asks for). Its JSON Schema is served by every instance at `/_quickapp/schema/app-1.json` and shipped in `@quickapp/sdk`.
+`artefact.json` sits next to `index.html`. It is the single declaration read by the Worker (serving, rules, hooks, jobs), the runtime (which capabilities exist), the MCP server (validation, resources) and the hub (what the app asks for). Its JSON Schema is served by every instance at `/_artefact/schema/app-1.json` and shipped in `@artefact/sdk`.
 
 ```json
 {
-  "$schema": "/_quickapp/schema/app-1.json",
+  "$schema": "/_artefact/schema/app-1.json",
   "name": "habits",
   "title": "Habits",
   "description": "Daily habits and check-ins.",
@@ -246,8 +246,8 @@ interface DocumentSnapshot {
   path: string;
   exists: boolean;                 // false: missing, or not readable by this viewer (indistinguishable)
   data(): Record<string, unknown> | undefined; // frozen; clone before editing
-  version: number | undefined;     // quickapp addition: undefined when !exists
-  updatedAt: string | undefined;   // quickapp addition: RFC 3339, server time
+  version: number | undefined;     // artefact addition: undefined when !exists
+  updatedAt: string | undefined;   // artefact addition: RFC 3339, server time
   metadata: { fromCache: boolean; hasPendingWrites: boolean };
 }
 
@@ -269,7 +269,7 @@ interface DocumentReference {
   id: string;
   path: string;
   get(): Promise<DocumentSnapshot>;
-  onSnapshot(next: (s: DocumentSnapshot) => void, error?: (e: QuickappError) => void): Unsubscribe;
+  onSnapshot(next: (s: DocumentSnapshot) => void, error?: (e: ArtefactError) => void): Unsubscribe;
   set(data: object, opts?: { ifVersion?: number; ifAbsent?: true }): Promise<WriteResult>;
   update(data: object, opts?: { ifVersion?: number }): Promise<WriteResult>;
   delete(opts?: { ifVersion?: number }): Promise<void>;
@@ -317,7 +317,7 @@ The rules for writing well are those of artifacts, and the runtime enforces the 
 | `db.ops.arrayUnion(...v)`| `{ "__union__": [...] }`     | Appends values not already present (deep equality).                    |
 | `db.ops.arrayRemove(...v)`| `{ "__remove__": [...] }`   | Removes every occurrence of the values.                                |
 
-`{ "__delete__": true }` is the form artifacts' MCP `db_write` already uses. The others are quickapp additions. A literal object with one of these keys cannot be stored as data; the schema refuses it.
+`{ "__delete__": true }` is the form artifacts' MCP `db_write` already uses. The others are artefact additions. A literal object with one of these keys cannot be stored as data; the schema refuses it.
 
 ```js
 // Water: one counter per day, safe from two devices at once.
@@ -358,9 +358,9 @@ interface Query {
   where(field: string, op: "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not-in" | "array-contains", value: unknown): Query;
   orderBy(field: string, dir?: "asc" | "desc"): Query;
   limit(n: number): Query;                     // 1 to 1000
-  startAfter(cursor: DocumentSnapshot): Query; // quickapp addition: page after a document of the previous page
+  startAfter(cursor: DocumentSnapshot): Query; // artefact addition: page after a document of the previous page
   get(): Promise<QuerySnapshot>;
-  onSnapshot(next: (s: QuerySnapshot) => void, error?: (e: QuickappError) => void): Unsubscribe;
+  onSnapshot(next: (s: QuerySnapshot) => void, error?: (e: ArtefactError) => void): Unsubscribe;
 }
 ```
 
@@ -371,7 +371,7 @@ interface Query {
 | Without `orderBy`, results are ordered by document id, ascending.                                             | yes               |
 | `limit` 1 to 1000; an ordered, limited listener is a window: documents beyond it arrive when they enter it.   | yes               |
 | Filters and `orderBy` read top-level fields only.                                                             | yes               |
-| `startAfter(snap)` continues after `snap` in the query's order.                                                | **quickapp only**   |
+| `startAfter(snap)` continues after `snap` in the query's order.                                                | **artefact only**   |
 | A query on fields with no declared index scans the collection; over 10,000 scanned documents it rejects `resource_exhausted`. | limit differs |
 
 ### 5.7 Realtime and offline cache
@@ -391,7 +391,7 @@ The runtime keeps, per app origin, in IndexedDB:
 
 | Situation                                     | What the page sees                                                                                                       |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Offline, with cache                           | Cached snapshots, `fromCache: true`. `quickapp.on("offline")` fires.                                                      |
+| Offline, with cache                           | Cached snapshots, `fromCache: true`. `artefact.on("offline")` fires.                                                      |
 | Offline, no cache                             | Nothing from the listener, and no error. Time-limit loading (10 s), as with artifacts.                                  |
 | Write while offline                           | Listeners update at once (`hasPendingWrites: true`); the write's promise stays pending until the server answers.       |
 | Reconnect                                     | Queue replays; listeners resume from their last version (no full reload of large collections where the server can diff). |
@@ -426,11 +426,11 @@ Rules are those of artifacts, with the same semantics:
 - A read the rules refuse behaves as a missing document (`exists: false`, omitted from queries); a write rejects `invalid_argument`. There is no `permission_denied` on reads, as in artifacts. (The HTTP API and MCP, which act for a known principal, return `FORBIDDEN` on writes: mcp.md §6.)
 - At most 64 rules.
 
-Rules are evaluated by one package, `@quickapp/rules`, used by the Worker, the MCP server and the mock runtime, so a test sees what production enforces.
+Rules are evaluated by one package, `@artefact/rules`, used by the Worker, the MCP server and the mock runtime, so a test sees what production enforces.
 
 ### 5.9 Cross-app data: exports and imports
 
-The LifeOS cross-app views (tasks derived from sport sessions, a global score over every module) need one app to read another's data. quickapp makes that explicit on both sides.
+The LifeOS cross-app views (tasks derived from sport sessions, a global score over every module) need one app to read another's data. artefact makes that explicit on both sides.
 
 The exporting app (`lifeos-sport`):
 
@@ -449,7 +449,7 @@ The importing app (`lifeos-tasks`):
 ```
 
 ```js
-const db = await quickapp.use("db");
+const db = await artefact.use("db");
 const sport = db.app("sport"); // throws TypeError if "sport" is not in imports
 sport.collection("sessions").where("date", ">=", monday).onSnapshot((s) => renderSport(s.docs));
 ```
@@ -551,7 +551,7 @@ type SampleOptions = {
   modelTier?: "quick" | "default" | "complex";
   tools?: Array<{ name: string; description: string; inputSchema?: object; execute(input: unknown): unknown | Promise<unknown> }>;
   images?: Blob[];
-  system?: string;   // quickapp addition: a system prompt
+  system?: string;   // artefact addition: a system prompt
   cache?: boolean;   // replay an identical call for 5 minutes; default true, false for chat
 };
 ```
@@ -564,7 +564,7 @@ Routing. The owner configures providers once, in the hub (stored as Worker secre
 | `default` | a mid model                    | a larger instruct model                 |
 | `complex` | the most capable model         | the largest model available             |
 
-The model ids behind each tier are instance settings, not part of the contract; `modelApplied` reports the one used. A page never names a model in v1. (Artifacts allow `model` when the user names one; quickapp may add it later.)
+The model ids behind each tier are instance settings, not part of the contract; `modelApplied` reports the one used. A page never names a model in v1. (Artifacts allow `model` when the user names one; artefact may add it later.)
 
 - The input is memoryless: send instructions, data and the output format every time.
 - `tools` run in the page: the runtime streams the model's tool calls back, runs `execute`, and sends the results, up to 8 rounds. Tools need a provider and model that support tool use; `limits().tools` says so. Several Workers AI models do not: there, a call with `tools` rejects `unsupported`.
@@ -630,7 +630,7 @@ interface Dictation {
 
 ## 12. `notify`
 
-Web push notifications to the owner's devices on which this app is installed and allowed. A quickapp addition: artifacts have no equivalent.
+Web push notifications to the owner's devices on which this app is installed and allowed. A artefact addition: artifacts have no equivalent.
 
 Declaration: `"notify": {}`.
 
@@ -654,9 +654,9 @@ interface Notify {
 
 ## 13. `schedule`
 
-Asks the instance to run work later or on a schedule, while no page is open. A quickapp addition.
+Asks the instance to run work later or on a schedule, while no page is open. A artefact addition.
 
-Declaration: `"schedule": {}` lets the page manage jobs at run time. Jobs can also be declared statically in `quickapp.json` under `jobs` (same shape), or created by the assistant (`jobs_schedule`).
+Declaration: `"schedule": {}` lets the page manage jobs at run time. Jobs can also be declared statically in `artefact.json` under `jobs` (same shape), or created by the assistant (`jobs_schedule`).
 
 ```ts
 interface Schedule {
@@ -732,11 +732,11 @@ Limits: 20 jobs per app; minimum interval 5 minutes for `fetch`, 15 minutes for 
 
 ## 14. Errors
 
-Every rejection is a `QuickappError`:
+Every rejection is a `ArtefactError`:
 
 ```ts
-class QuickappError extends Error {
-  code: QuickappErrorCode;
+class ArtefactError extends Error {
+  code: ArtefactErrorCode;
   capability: string;     // "db", "sample"…
   retryable: boolean;
   details?: { path?: string; field?: string; retryAfterMs?: number };
@@ -750,12 +750,12 @@ Branch on `code`, never on `message`. Treat an unknown code as `unavailable`.
 | --------------------- | -------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------- |
 | `invalid_argument`    | all                        | Bad path, body, query, schema violation, write below the rules, `update` on a missing doc.   | Fix the call; retrying cannot succeed.                | yes       |
 | `conflict`            | db                         | An `ifVersion` or `ifAbsent` precondition failed.                                             | Read again, decide, write again.                      | **new**   |
-| `read_only`           | db, assets, schedule       | The page was opened read-only (a preview).                                                    | Disable inputs (`quickapp.app.readonly`).               | **new**   |
+| `read_only`           | db, assets, schedule       | The page was opened read-only (a preview).                                                    | Disable inputs (`artefact.app.readonly`).               | **new**   |
 | `resource_exhausted`  | db, room                   | A per-page budget: call rate, 64 listeners, query scan.                                       | Slow down, subscribe to less, narrow the query.       | yes       |
 | `quota_exceeded`      | db, assets, sample         | A cap is full: documents, storage, daily tokens. The message names which.                     | Tell the viewer; retrying cannot succeed.             | yes       |
 | `rate_limited`        | sample, notify             | Too many calls; `details.retryAfterMs` when known.                                            | Back off once; never loop.                            | yes (sample) |
 | `unavailable`         | all                        | Transient. Verbs: retry once after a short random delay. Listeners recover by themselves.    | Retry once.                                           | yes       |
-| `revoked`             | db, room                   | The session ended or the app, import or capability was removed while the page ran.          | Render the degraded state; `quickapp.on("signedout")`.  | yes       |
+| `revoked`             | db, room                   | The session ended or the app, import or capability was removed while the page ran.          | Render the degraded state; `artefact.on("signedout")`.  | yes       |
 | `not_granted`         | sample, dictation, notify, room | The viewer or the owner refused.                                                         | Hide the feature for this visit.                      | yes       |
 | `dismissed`           | dictation, notify          | The prompt was closed without an answer.                                                      | May retry on a later click.                           | yes (dictation) |
 | `unsupported`         | sample, dictation, notify  | This browser or model cannot do it (tools on a model without tool use).                      | Hide the feature.                                     | **new**   |
@@ -764,11 +764,11 @@ Branch on `code`, never on `message`. Treat an unknown code as `unavailable`.
 | `aborted`             | sample                     | The `signal` aborted.                                                                          | Nothing.                                              | implied   |
 | `capability_disabled` | all                        | Declared, but the runtime serving the page cannot run it.                                     | Hide the feature.                                     | yes       |
 
-The runtime reports every unhandled rejection and `window.onerror` of the page, with the code and a stack, to the app's log (`app_logs`, mcp.md §4.10), without document contents. A page opts out with `"logs": { "errors": false }` in `quickapp.json`.
+The runtime reports every unhandled rejection and `window.onerror` of the page, with the code and a stack, to the app's log (`app_logs`, mcp.md §4.10), without document contents. A page opts out with `"logs": { "errors": false }` in `artefact.json`.
 
 ## 15. Versioning of the contract
 
-Like artifacts, a page runs against a **runtime contract** with a version. quickapp versions it with semver:
+Like artifacts, a page runs against a **runtime contract** with a version. artefact versions it with semver:
 
 | Part     | Changes when                                                                                            |
 | -------- | ------------------------------------------------------------------------------------------------------- |
@@ -776,23 +776,23 @@ Like artifacts, a page runs against a **runtime contract** with a version. quick
 | `MINOR`  | Something is added (a capability, an option, a code). Old pages keep working.                           |
 | `PATCH`  | A fix that changes no documented behaviour.                                                             |
 
-- `quickapp.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), `app_publish` refuses with `RUNTIME_UNSUPPORTED`.
+- `artefact.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), `app_publish` refuses with `RUNTIME_UNSUPPORTED`.
 - An instance serves the current major and the previous one for at least 12 months after a new major ships. A page on a dropped major is served without capabilities and with a banner; `apps_list` flags it.
-- `quickapp.version.runtime` is the exact runtime served, `quickapp.version.contract` the `MAJOR.MINOR` it implements.
-- The runtime script URL carries its version (`/_quickapp/runtime/1.2.3.js`) and is cached immutably; the HTML is not cached by the CDN, so a runtime update reaches pages on their next load.
-- The contract (this document, the JSON Schema, the TypeScript types in `@quickapp/sdk`) is published with each quickapp release; `CHANGELOG.md` lists contract changes separately.
+- `artefact.version.runtime` is the exact runtime served, `artefact.version.contract` the `MAJOR.MINOR` it implements.
+- The runtime script URL carries its version (`/_artefact/runtime/1.2.3.js`) and is cached immutably; the HTML is not cached by the CDN, so a runtime update reaches pages on their next load.
+- The contract (this document, the JSON Schema, the TypeScript types in `@artefact/sdk`) is published with each artefact release; `CHANGELOG.md` lists contract changes separately.
 
 ## 16. Compatibility with artifacts (`window.claude`)
 
-The runtime also defines `window.claude = { use }`, the same function as `quickapp.use`, so a LifeOS-style page runs unchanged:
+The runtime also defines `window.claude = { use }`, the same function as `artefact.use`, so a LifeOS-style page runs unchanged:
 
 ```js
 const db = window.claude && window.claude.use ? await window.claude.use("db") : null;
 ```
 
-| Artifact capability          | Under quickapp                                                                                         |
+| Artifact capability          | Under artefact                                                                                         |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `db`                         | Supported. Every artifact member works; quickapp adds members (§19). Leases (`acquire`) are **not** in v1. |
+| `db`                         | Supported. Every artifact member works; artefact adds members (§19). Leases (`acquire`) are **not** in v1. |
 | `room`                       | Supported. `sendToClaudeSession` and `canSendToClaudeSession` are absent (`canSend…` resolves `"unavailable"`). |
 | `user`                       | Supported, without `search()` and the `email` scope in v1.                                           |
 | `sample`                     | Supported; `model` and `effort` options are ignored, `modelTier` applies.                            |
@@ -800,27 +800,27 @@ const db = window.claude && window.claude.use ? await window.claude.use("db") : 
 | `artifact` / `self`          | `null` in v1 (open question: map to a reserved document).                                             |
 | `comments`, `mcp`, `files`, `tts`, `desktop`, `ui` | `null`. A page must already handle `null`.                                      |
 
-The artifact declaration (made with `declare_capabilities`) becomes the `capabilities` object of `quickapp.json` as it is: same names, same settings, same rules. Moving an artifact to quickapp needs no special tool (mcp.md §4.17): the assistant copies the page and declaration with `app_files_write`, and the data by reading it with the artifact's `db_list` and writing it with `data_write`.
+The artifact declaration (made with `declare_capabilities`) becomes the `capabilities` object of `artefact.json` as it is: same names, same settings, same rules. Moving an artifact to artefact needs no special tool (mcp.md §4.17): the assistant copies the page and declaration with `app_files_write`, and the data by reading it with the artifact's `db_list` and writing it with `data_write`.
 
 ## 17. Testing locally: the mock runtime
 
-`@quickapp/sdk` ships a mock runtime that implements the whole contract in memory, with the same rule engine and schema validator as the Worker. No instance and no network are needed.
+`@artefact/sdk` ships a mock runtime that implements the whole contract in memory, with the same rule engine and schema validator as the Worker. No instance and no network are needed.
 
 Run an app folder in a browser:
 
 ```bash
-bunx quickapp dev ./habits            # serves the folder with the mock runtime injected, http://localhost:5173
-bunx quickapp dev ./habits --seed seed.json --as interact --offline-after 10s
-bunx quickapp dev ./habits --remote   # same folder, against the instance's draft (needs `quickapp login`)
+bunx artefact dev ./habits            # serves the folder with the mock runtime injected, http://localhost:5173
+bunx artefact dev ./habits --seed seed.json --as interact --offline-after 10s
+bunx artefact dev ./habits --remote   # same folder, against the instance's draft (needs `artefact login`)
 ```
 
-`quickapp dev` reads `quickapp.json`, serves the files, injects the mock instead of `/_quickapp/runtime`, and opens a side panel: documents (editable), listeners, room peers (add a fake peer), sample calls (stub answers), jobs (run now), and switches for offline, latency, level and denied capabilities.
+`artefact dev` reads `artefact.json`, serves the files, injects the mock instead of `/_artefact/runtime`, and opens a side panel: documents (editable), listeners, room peers (add a fake peer), sample calls (stub answers), jobs (run now), and switches for offline, latency, level and denied capabilities.
 
 In tests (Vitest with happy-dom, or Playwright):
 
 ```ts
-import { createMockRuntime } from "@quickapp/sdk/mock";
-import manifest from "../quickapp.json";
+import { createMockRuntime } from "@artefact/sdk/mock";
+import manifest from "../artefact.json";
 
 const rt = createMockRuntime({
   manifest,                                   // capabilities, rules and schemas enforced as in production
@@ -829,7 +829,7 @@ const rt = createMockRuntime({
   sample: (input) => ({ text: "Good day." }), // or rt.sample.respondTo(/report/, {...})
   now: "2026-12-13T09:00:00+01:00",
 });
-rt.install(window);                           // defines window.quickapp and window.claude
+rt.install(window);                           // defines window.artefact and window.claude
 await import("../app.js");
 await rt.settle();                            // every pending snapshot and write delivered
 
@@ -846,11 +846,11 @@ The mock can also inject the non-guarantees: delayed delivery, a duplicated job 
 
 ## 18. Complete example: a habit tracker
 
-Two files. `quickapp.json`:
+Two files. `artefact.json`:
 
 ```json
 {
-  "$schema": "/_quickapp/schema/app-1.json",
+  "$schema": "/_artefact/schema/app-1.json",
   "name": "habits",
   "title": "Habits",
   "runtime": "1.0",
@@ -903,9 +903,9 @@ Two files. `quickapp.json`:
     const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD, local
     const state = { habits: [], done: new Map() };        // done: habitId -> snapshot
 
-    const db = await quickapp.use("db");
+    const db = await artefact.use("db");
     if (!db) { $("note").textContent = "Sign in to see your habits."; throw 0; }
-    if (quickapp.app.readonly) $("add").hidden = true;
+    if (artefact.app.readonly) $("add").hidden = true;
 
     const timer = setTimeout(() => ($("note").textContent = "Can't reach your data yet."), 10000);
     const loaded = (snap) => { if (!snap.metadata.fromCache) { clearTimeout(timer); $("note").textContent = ""; } };
@@ -927,7 +927,7 @@ Two files. `quickapp.json`:
         const done = state.done.has(h.id);
         btn.textContent = done ? "Done" : "Mark";
         btn.className = done ? "done" : "";
-        btn.disabled = quickapp.app.readonly;
+        btn.disabled = artefact.app.readonly;
         btn.onclick = () => toggle(h.id);
         li.append(name, btn);
         return li;
@@ -952,7 +952,7 @@ Two files. `quickapp.json`:
 
     db.onSyncError((e) => ($("note").textContent = `An offline change to ${e.path} was not saved (${e.code}).`));
 
-    const notify = await quickapp.use("notify");
+    const notify = await artefact.use("notify");
     if (notify && (await notify.status()) === "default") {
       $("push").hidden = false;
       $("push").onclick = async () => { $("push").hidden = (await notify.enable()) === "granted"; };

@@ -1,4 +1,4 @@
-# Contributing to quickapp
+# Contributing to artefact
 
 ## Setup
 

@@ -1,5 +1,5 @@
 {
-  "name": "@quickapp/core",
+  "name": "@artefact/core",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -8,6 +8,6 @@
     ".": "./src/index.ts"
   },
   "devDependencies": {
-    "@quickapp/tsconfig": "workspace:*"
+    "@artefact/tsconfig": "workspace:*"
   }
 }

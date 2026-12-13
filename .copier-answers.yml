@@ -6,7 +6,7 @@ license: Apache-2.0
 method: none
 owner: forgeronsh
 preset: cloudflare
-project_name: quickapp
+project_name: artefact
 release: true
 updates: renovate
 year: '2026'

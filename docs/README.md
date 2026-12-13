@@ -7,6 +7,6 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The deployable, the layout of the repository, serving, auth, MCP, jobs, AI, PWA, hosting modes. |
 | [data-model.md](data-model.md) | The concepts and their fields, storage mapping, writes and versions, access rules, cross-app sharing, limits, migrations. |
 | [realtime.md](realtime.md) | Live snapshots over WebSocket, resume, offline cache, presence and the room, costs. |
-| [sdk.md](sdk.md) | The in-page contract: the global, `quickapp.json`, each capability, errors. |
+| [sdk.md](sdk.md) | The in-page contract: the global, `artefact.json`, each capability, errors. |
 | [mcp.md](mcp.md) | The MCP server: tools and resources, seen from the assistant. |
 | [decisions/](decisions/) | Decision records (`DEC-NNNN-<slug>.md`). |

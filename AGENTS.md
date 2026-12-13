@@ -1,4 +1,4 @@
-# quickapp: instructions for agents
+# artefact: instructions for agents
 
 An engine for personal HTML apps with data, realtime and MCP on Cloudflare
 
@@ -22,7 +22,7 @@ Run `./scripts/check` before every commit: the CI runs the same script, and the 
 
 - Bun is the package manager and runs the scripts; moon runs the tasks of each project (`moon.yml`). Versions are pinned in `.prototools` and the root `package.json`, exactly, with no `^` or `~`.
 - `packages/*` are libraries, never compiled: `exports` points at `src/*.ts`. `apps/*` are deployables; an app never imports another app.
-- A new package or app: a `package.json` (`"private": true`, `workspace:*` for the packages it imports), a `moon.yml`, a `tsconfig.json` that extends `@quickapp/tsconfig/base.json`, and its line in `docs/ARCHITECTURE.md`.
+- A new package or app: a `package.json` (`"private": true`, `workspace:*` for the packages it imports), a `moon.yml`, a `tsconfig.json` that extends `@artefact/tsconfig/base.json`, and its line in `docs/ARCHITECTURE.md`.
 - A package imports only what its `package.json` declares (Bun's isolated install enforces it). Import rules are in `.dependency-cruiser.cjs`.
 - Tests sit next to the code: `src/**/*.test.ts`, run by vitest.
 - After a change: `bun run format` (oxfmt). `bun run check` is the whole check: types, lint, format, tests, knip, import rules.

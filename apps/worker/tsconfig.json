@@ -1,5 +1,5 @@
 {
-  "extends": "@quickapp/tsconfig/base.json",
+  "extends": "@artefact/tsconfig/base.json",
   "compilerOptions": { "types": ["@cloudflare/workers-types"] },
   "include": ["src"]
 }

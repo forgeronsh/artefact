@@ -1,7 +1,7 @@
 {
-  "name": "quickapp",
-  "short_name": "quickapp",
-  "description": "The hub of your quickapp instance: apps, data, connections and jobs.",
+  "name": "artefact",
+  "short_name": "artefact",
+  "description": "The hub of your artefact instance: apps, data, connections and jobs.",
   "start_url": "./index.html#apps",
   "scope": "./",
   "display": "standalone",

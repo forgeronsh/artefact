@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "quickapp",
+  "name": "artefact",
   "main": "src/index.ts",
   // The runtime's behaviour is fixed at this date; move it forward on purpose, with the tests.
   "compatibility_date": "2026-10-12",

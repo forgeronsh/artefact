@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>quickapp</title>
+<title>artefact</title>
 <meta name="theme-color" content="#0a0a0a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="quickapp">
+<meta name="apple-mobile-web-app-title" content="artefact">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -466,7 +466,7 @@ const id36=()=>"d_"+Math.floor(rnd()*36**5).toString(36).padStart(5,"0");
 const fmt=n=>n.toLocaleString("en-US");
 
 /* ---------- sample data ---------- */
-const INSTANCE={name:"home",url:"https://quickapp.home-4f2a.workers.dev",account:"Personal · 4f2a…c91e",region:"Auto · Western Europe (WEUR)",version:"0.4.2",latest:"0.5.0",latestNotes:"Presence for room, faster cold starts, rule tester in the hub"};
+const INSTANCE={name:"home",url:"https://artefact.home-4f2a.workers.dev",account:"Personal · 4f2a…c91e",region:"Auto · Western Europe (WEUR)",version:"0.4.2",latest:"0.5.0",latestNotes:"Presence for room, faster cold starts, rule tester in the hub"};
 const MCP_URL=INSTANCE.url+"/mcp";
 const APPS=[
  {id:"lifeos",name:"LifeOS",status:"live",desc:"Personal super-app: nutrition, sport, sleep, water, journal, habits, tasks and day log.",caps:["db","room","sample","user","assets"],files:7,size:"412 KB",act:2*M,
@@ -574,11 +574,11 @@ const LIVE_T=[
 ];
 const CLIENTS=[{name:"Claude",where:"claude.ai",since:NOW-13*D,last:NOW-2*M,scopes:"apps, data, jobs"},{name:"Claude Code",where:"MacBook",since:NOW-8*H,last:NOW-55*M,scopes:"apps, data, jobs"},{name:"Claude",where:"iOS",since:NOW-9*D,last:NOW-20*H,scopes:"data"}];
 const TOKENS=[
- {id:"t1",name:"iOS Shortcuts",prefix:"qa_live_7Kq2",scopes:["ingest:lifeos","ingest:journal"],last:NOW-1.5*M,created:NOW-12*D},
- {id:"t2",name:"Withings bridge",prefix:"qa_live_Xw0p",scopes:["ingest:sport"],last:NOW-6.5*H,created:NOW-12*D},
- {id:"t3",name:"Bank import",prefix:"qa_live_b3Nm",scopes:["ingest:finances"],last:NOW-2*D,created:NOW-8*D},
- {id:"t4",name:"Laptop scripts",prefix:"qa_live_Lr9d",scopes:["data:read","data:write"],last:NOW-3*D,created:NOW-14*D},
- {id:"t5",name:"Old CI",prefix:"qa_live_c1Tz",scopes:["apps:write"],last:NOW-41*D,created:NOW-60*D}
+ {id:"t1",name:"iOS Shortcuts",prefix:"af_live_7Kq2",scopes:["ingest:lifeos","ingest:journal"],last:NOW-1.5*M,created:NOW-12*D},
+ {id:"t2",name:"Withings bridge",prefix:"af_live_Xw0p",scopes:["ingest:sport"],last:NOW-6.5*H,created:NOW-12*D},
+ {id:"t3",name:"Bank import",prefix:"af_live_b3Nm",scopes:["ingest:finances"],last:NOW-2*D,created:NOW-8*D},
+ {id:"t4",name:"Laptop scripts",prefix:"af_live_Lr9d",scopes:["data:read","data:write"],last:NOW-3*D,created:NOW-14*D},
+ {id:"t5",name:"Old CI",prefix:"af_live_c1Tz",scopes:["apps:write"],last:NOW-41*D,created:NOW-60*D}
 ];
 const HOOKS=[
  {id:"withings",name:"Withings scale",app:"sport",path:"/in/sport/weighins",ctype:"application/json",map:[["body.weight_kg","weighins.kg"],["body.fat_ratio","weighins.fat_pct"],["body.date","weighins.ts"]],last:NOW-6.5*H,status:200,count:212,payload:{date:new Date(NOW-6.5*H).toISOString(),weight_kg:76.4,fat_ratio:17.6,device:"Body+"},token:"Withings bridge"},
@@ -625,7 +625,7 @@ function navCount(k){if(k==="apps")return APPS.length;if(k==="connections")retur
 function renderSide(){
  const cur=S.route==="preview"?"apps":S.route;
  $("#side").innerHTML=`
- <div class="side-head"><a class="brand" href="#apps" aria-label="quickapp home">${icon("qa-mark",24,true)}<span class="wordmark">quickapp</span></a>
+ <div class="side-head"><a class="brand" href="#apps" aria-label="artefact home">${icon("qa-mark",24,true)}<span class="wordmark">artefact</span></a>
   <span class="inst" title="Instance">${esc(INSTANCE.name)}</span></div>
  <button class="side-search" data-act="palette">${icon("search-01",12)}<span class="grow ell">Search or jump</span><span class="kbds"><span class="kbd">${isMac?"⌘":"Ctrl"}</span><span class="kbd">K</span></span></button>
  <div class="side-body">
@@ -651,7 +651,7 @@ function renderTop(){let actions="";
  if(S.route==="activity")actions=`<span class="live d-only"><span class="led ${S.paused?"":"ok pulse"}"></span><span class="bit">${S.paused?"Paused":"Live"}</span></span>`;
  if(S.route==="connections")actions=`<button class="btn sm d-only" data-act="copy" data-v="${esc(MCP_URL)}">Copy MCP URL</button><button class="btn primary sm d-only" data-act="newtoken">New token</button>`;
  if(S.route==="preview")actions=`<a class="btn sm d-only" href="#apps/${S.pvApp}/versions">Versions</a>`;
- const back=S.route==="preview"?`<a class="btn ghost sm icon m-only" href="#apps/${S.pvApp}" aria-label="Back">${icon("arrow-left-01",12)}</a>`:`<a class="m-only" href="#apps" aria-label="quickapp" style="align-items:center">${icon("qa-mark",24,true)}</a>`;
+ const back=S.route==="preview"?`<a class="btn ghost sm icon m-only" href="#apps/${S.pvApp}" aria-label="Back">${icon("arrow-left-01",12)}</a>`:`<a class="m-only" href="#apps" aria-label="artefact" style="align-items:center">${icon("qa-mark",24,true)}</a>`;
  $("#top").innerHTML=`${back}<nav class="crumbs" aria-label="Breadcrumb">${crumbs()}</nav>
  <div class="top-actions">${actions}<button class="btn ghost sm icon" data-act="palette" aria-label="Search and commands" title="Search (${isMac?"⌘":"Ctrl"} K)">${icon("command",12)}</button></div>`;
 }
@@ -697,7 +697,7 @@ function viewConnections(){
    <div class="mcp-title">${icon("mcp-server",24,true)}<span class="px">MCP</span><span class="tag ok"><span class="led ok"></span><b>OAuth active</b></span></div>
    <div class="muted" style="font-size:13px">Paste this URL into your assistant to let it build, edit, preview and run your apps.</div>
    <div class="cmd"><span class="p" aria-hidden="true">$</span><span class="v">${esc(MCP_URL)}</span><button class="btn sm" data-act="copy" data-v="${esc(MCP_URL)}">${icon("copy-01",12)} Copy</button></div>
-   <ol class="steps"><li>Claude: Settings, Connectors, Add custom connector.</li><li>Paste the URL, then sign in to this instance.</li><li>Ask: “List my quickapp apps.”</li></ol>
+   <ol class="steps"><li>Claude: Settings, Connectors, Add custom connector.</li><li>Paste the URL, then sign in to this instance.</li><li>Ask: “List my artefact apps.”</li></ol>
   </div>
   <div class="mcp-side"><div class="eyebrow">Server</div>
    <dl class="kv"><dt>Transport</dt><dd class="mono">streamable HTTP</dd><dt>Auth</dt><dd class="mono">OAuth 2.1</dd><dt>Tools</dt><dd class="mono">14</dd><dt>Resources</dt><dd class="mono">6</dd><dt>Calls today</dt><dd class="mono">1,284</dd></dl>
@@ -736,7 +736,7 @@ function viewSettings(){const upd=S.updating!=null;
   <div class="set-row"><div><div class="lbl">Instance URL</div><div class="desc mono" style="font-size:12.5px">${esc(INSTANCE.url)}</div></div><div class="val"><button class="btn sm" data-act="copy" data-v="${esc(INSTANCE.url)}">Copy</button></div></div>
   <div class="set-row"><div><div class="lbl">Cloudflare account</div><div class="desc">Worker, Durable Objects, R2 and D1 live here. Your data never leaves it.</div></div><div class="val">${icon("cloudflare",24)}<span class="mono" style="font-size:12.5px">${esc(INSTANCE.account)}</span></div></div>
   <div class="set-row"><div><div class="lbl">Region</div><div class="desc">Placement hint for Durable Objects.</div></div><div class="val"><select class="select" aria-label="Region"><option>${esc(INSTANCE.region)}</option><option>Auto · Eastern North America (ENAM)</option><option>Auto · Asia-Pacific (APAC)</option></select></div></div>
-  <div class="set-row"><div><div class="lbl">Resources</div><div class="desc mono" style="font-size:12px;line-height:20px">worker quickapp · 4 Durable Object classes · r2 quickapp-home (38 MB) · d1 quickapp-index (2.1 MB)</div></div><div class="val"><span class="tag ok"><span class="led ok"></span><b>Healthy</b></span></div></div>
+  <div class="set-row"><div><div class="lbl">Resources</div><div class="desc mono" style="font-size:12px;line-height:20px">worker artefact · 4 Durable Object classes · r2 artefact-home (38 MB) · d1 artefact-index (2.1 MB)</div></div><div class="val"><span class="tag ok"><span class="led ok"></span><b>Healthy</b></span></div></div>
  </div>
  <div class="band"><span><span class="i">/02</span> → Model for sample</span></div>
  <div class="set-group">
@@ -751,7 +751,7 @@ function viewSettings(){const upd=S.updating!=null;
  <div class="band"><span><span class="i">/04</span> → Data</span></div>
  <div class="set-group">
   <div class="set-row"><div><div class="lbl">Export everything</div><div class="desc">Every app, version and collection as one archive.</div></div><div class="val"><button class="btn sm" data-act="export">${icon("download-01",12)} Export</button></div></div>
-  <div class="set-row"><div><div class="lbl">Delete instance</div><div class="desc">Run <code>bunx quickapp destroy</code> from your machine. The hub cannot delete it.</div></div><div class="val"><button class="btn danger sm" disabled>Delete</button></div></div>
+  <div class="set-row"><div><div class="lbl">Delete instance</div><div class="desc">Run <code>bunx artefact destroy</code> from your machine. The hub cannot delete it.</div></div><div class="val"><button class="btn danger sm" disabled>Delete</button></div></div>
  </div></div>`}
 
 /* mock app document used by previews and thumbnails */
@@ -846,7 +846,7 @@ function panelHook(){const h=HOOKS.find(x=>x.id===S.id);const url=INSTANCE.url+h
  ${h.warn?`<div class="notice warn">${esc(h.warn)}</div>`:""}
  <div class="box"><div class="box-h">Mapping</div><table class="tbl rules"><thead><tr><th>From payload</th><th>To document</th></tr></thead><tbody>${h.map.map(m=>`<tr><td><code>${esc(m[0])}</code></td><td><code>${esc(m[1])}</code></td></tr>`).join("")}</tbody></table></div>
  <div class="box"><div class="box-h">Last payload <span>${esc(hhmm(h.last))}</span></div><pre class="json">${typeof h.payload==="string"?esc(h.payload):json(h.payload)}</pre></div>
- <div class="btnrow"><button class="btn sm" data-act="replay" data-v="${h.id}">${icon("refresh",12)} Replay last</button><button class="btn ghost sm" data-act="copy" data-v="curl -X POST ${esc(url)} -H &quot;Authorization: Bearer $QUICKAPP_TOKEN&quot; -d '{}'">Copy curl</button></div></div></div>`}
+ <div class="btnrow"><button class="btn sm" data-act="replay" data-v="${h.id}">${icon("refresh",12)} Replay last</button><button class="btn ghost sm" data-act="copy" data-v="curl -X POST ${esc(url)} -H &quot;Authorization: Bearer $ARTEFACT_TOKEN&quot; -d '{}'">Copy curl</button></div></div></div>`}
 function panelJob(){const j=JOBS.find(x=>x.id===S.id);
  return panelHead(j.id,`<code>${esc(j.cron)}</code> · ${esc(j.human)}`,`<span class="tile lg" aria-hidden="true">${icon("clock-01",24)}</span>`,"jobs")+
  `<div class="pb"><div class="stack"><p class="muted" style="margin:0">${esc(j.desc)}</p>
@@ -896,11 +896,11 @@ function openModal(kind,arg){lastFocus=document.activeElement;S.overlay="modal";
  <ol class="steps" style="flex:1;min-width:180px"><li>Scan with your phone, or open the URL.</li><li>iOS: Share, Add to Home Screen.</li><li>Android: menu, Install app.</li></ol></div>
  <div class="cmd"><span class="v">${esc(a.url)}</span><button class="btn sm icon" data-act="copy" data-v="${esc(a.url)}" aria-label="Copy URL">${icon("copy-01",12)}</button></div>
  <div class="muted" style="font-size:12.5px">Each app ships its own manifest and offline shell. It opens full screen, signed in as you.</div></div>`}
- if(kind==="newapp"){const prompt="Create a quickapp app called “Reading list”: books with title, author, status and rating; a list view and a stats card. Publish it as a draft.";
+ if(kind==="newapp"){const prompt="Create a artefact app called “Reading list”: books with title, author, status and rating; a list view and a stats card. Publish it as a draft.";
  h=`<div class="modal-h"><h3 id="mt">New app</h3><button class="btn ghost sm icon" data-act="close" aria-label="Close">${icon("cancel-01",12)}</button></div>
  <div class="modal-b"><div class="muted">Your assistant builds apps through the MCP server. Ask it in plain words.</div>
  <div class="box"><div class="box-h">Prompt <button class="btn ghost sm" data-act="copy" data-v="${esc(prompt)}">${icon("copy-01",12)} Copy</button></div><div class="box-b" style="font-size:13.5px;line-height:21px">${esc(prompt)}</div></div>
- <div class="eyebrow">Or push a bundle</div><div class="cmd"><span class="p" aria-hidden="true">$</span><span class="v">bunx quickapp push ./dist --app reading</span><button class="btn sm icon" data-act="copy" data-v="bunx quickapp push ./dist --app reading" aria-label="Copy command">${icon("copy-01",12)}</button></div></div>
+ <div class="eyebrow">Or push a bundle</div><div class="cmd"><span class="p" aria-hidden="true">$</span><span class="v">bunx artefact push ./dist --app reading</span><button class="btn sm icon" data-act="copy" data-v="bunx artefact push ./dist --app reading" aria-label="Copy command">${icon("copy-01",12)}</button></div></div>
  <div class="modal-f"><button class="btn" data-act="close">Close</button><a class="btn primary" href="#connections" data-act="close">Connect an assistant</a></div>`}
  if(kind==="keys"){const K=[["Search and commands",[isMac?"⌘":"Ctrl","K"]],["Go to Apps",["G","A"]],["Go to Activity",["G","L"]],["Go to Connections",["G","C"]],["Go to Jobs",["G","J"]],["Go to Settings",["G","S"]],["Next / previous row",["J","K"]],["Open row",["↵"]],["Panel tabs",["1","–","5"]],["Close panel or dialog",["Esc"]],["Toggle theme",["T"]],["This list",["?"]]];
  h=`<div class="modal-h"><h3 id="mt">Keyboard shortcuts</h3><button class="btn ghost sm icon" data-act="close" aria-label="Close">${icon("cancel-01",12)}</button></div><div class="modal-b" style="gap:0;padding:6px 16px 12px">${K.map(([l,k])=>`<div style="display:flex;align-items:center;justify-content:space-between;height:34px;border-bottom:1px solid var(--line)"><span>${l}</span><span class="kbds">${k.map(x=>`<span class="kbd">${esc(x)}</span>`).join("")}</span></div>`).join("")}</div>`}
@@ -949,7 +949,7 @@ function act(el,e){const a=el.dataset.act,v=el.dataset.v;
  case "revoke":{const i=TOKENS.findIndex(t=>t.id===v);if(i>-1){const t=TOKENS.splice(i,1)[0];toast(`Token “${t.name}” revoked`);pushEvent({id:"e"+(evSeq++),kind:"access",actor:"You",app:null,ts:Date.now(),html:`revoked token ${c(t.prefix+"…")}`,payload:{token:t.name}})}S.confirm=null;render();break}
  case "revokecl":{const cl=CLIENTS.splice(+v,1)[0];toast(`${cl.name} · ${cl.where} disconnected`);S.confirm=null;render();break}
  case "createtoken":{const name=($("#tkname").value||"").trim()||"Untitled token";const sc=$$('#overlay input[name=scope]:checked').map(x=>x.value);const ap=$("#tkapp").value;if(!sc.length){toast("Pick at least one scope","warn");break}
-  const scopes=sc.map(s=>s==="ingest"?"ingest:"+ap:s);const secret="qa_live_"+Array.from({length:32},()=>"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*56)]).join("");
+  const scopes=sc.map(s=>s==="ingest"?"ingest:"+ap:s);const secret="af_live_"+Array.from({length:32},()=>"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*56)]).join("");
   TOKENS.unshift({id:"t"+Date.now(),name,prefix:secret.slice(0,12),scopes,last:0,created:Date.now()});
   $("#tokbody").innerHTML=`<div class="notice warn">Copy it now. It will not be shown again.</div><div class="field"><span class="fl">${esc(name)}</span><div class="cmd"><span class="v">${esc(secret)}</span><button class="btn sm" data-act="copy" data-v="${esc(secret)}">${icon("copy-01",12)} Copy</button></div></div><div class="scopes">${scopes.map(s=>`<span class="badge m">${esc(s)}</span>`).join("")}</div>`;
   $("#tokfoot").innerHTML=`<button class="btn primary" data-act="close">Done</button>`;$("#tokfoot button").focus();render();break}
@@ -961,7 +961,7 @@ function act(el,e){const a=el.dataset.act,v=el.dataset.v;
  case "reload":{const f=$("#pvframe");if(f){const s=f.getAttribute("srcdoc");f.setAttribute("srcdoc","");setTimeout(()=>f.setAttribute("srcdoc",s),60)}break}
  case "runjob":e.stopPropagation();runJob(v);break;
  case "replay":toast("Replayed. 1 document written","ok");break;
- case "update":{S.updating=0;render();const step=()=>{S.updating=Math.min(100,S.updating+rint(8,18));if(S.updating>=100){S.updating=null;S.updated=true;toast("quickapp updated to "+INSTANCE.latest);pushEvent({id:"e"+(evSeq++),kind:"access",actor:"You",app:null,ts:Date.now(),html:`updated the instance to ${c(INSTANCE.latest)}`,payload:{from:INSTANCE.version,to:INSTANCE.latest}})}else setTimeout(step,380);if(S.route==="settings")render();else renderSide()};setTimeout(step,380);break}
+ case "update":{S.updating=0;render();const step=()=>{S.updating=Math.min(100,S.updating+rint(8,18));if(S.updating>=100){S.updating=null;S.updated=true;toast("artefact updated to "+INSTANCE.latest);pushEvent({id:"e"+(evSeq++),kind:"access",actor:"You",app:null,ts:Date.now(),html:`updated the instance to ${c(INSTANCE.latest)}`,payload:{from:INSTANCE.version,to:INSTANCE.latest}})}else setTimeout(step,380);if(S.route==="settings")render();else renderSide()};setTimeout(step,380);break}
  case "provider":S.provider=v;S.modelTest=null;render();break;
  case "editkey":S.keyEdit=true;render();{const i=$('[data-input=key]');if(i)i.focus()}break;
  case "cancelkey":S.keyEdit=false;render();break;

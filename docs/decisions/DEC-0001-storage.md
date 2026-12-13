@@ -12,7 +12,7 @@ amended_by = []
 
 ## Context
 
-quickapp stores two kinds of state.
+artefact stores two kinds of state.
 
 1. **App data**: documents in collections, read and written by an app's pages, MCP, the API, hooks and jobs, with live subscriptions, per-document versions, atomic multi-document writes, a change feed to resume sockets, and access rules checked on every read. LifeOS opens 27 subscriptions per page and holds a few thousand documents.
 2. **Instance state**: apps, versions, file maps, grants, tokens, sessions, audit, usage. Read by the hub in lists and filters across apps, by the Worker on every page load (cached), by the CLI.
@@ -24,7 +24,7 @@ The brief asks for "Durable Objects for state and realtime, R2 for files, D1 onl
 ### A. One Durable Object per app with SQLite storage (app data)
 
 - Pros: strongly consistent, single-threaded store per app: versions, `ifVersion` checks and multi-document writes are plain transactions (`transactionSync`), no distributed locking. The same object holds the WebSockets, so a write and its fan-out happen in one place without a pub/sub layer. Storage is local to the object (no network hop per query). Isolation between apps is physical: one app's load or bug cannot touch another's data. Point-in-time recovery is offered for SQLite objects (as documented in 2025, **UNVERIFIED** now).
-- Cons: no SQL across apps (the hub cannot `JOIN` two apps' documents; it does not need to). Schema migrations are ours to run (lazily, in the constructor). Inspecting data needs our tools (hub, MCP), not `wrangler d1 execute`. Size per object is bounded (believed 10 GB, **UNVERIFIED**), far above quickapp's 1 GiB default cap.
+- Cons: no SQL across apps (the hub cannot `JOIN` two apps' documents; it does not need to). Schema migrations are ours to run (lazily, in the constructor). Inspecting data needs our tools (hub, MCP), not `wrangler d1 execute`. Size per object is bounded (believed 10 GB, **UNVERIFIED**), far above artefact's 1 GiB default cap.
 
 ### B. D1 for app data (one database, or one per app)
 
@@ -44,7 +44,7 @@ The brief asks for "Durable Objects for state and realtime, R2 for files, D1 onl
 ## Decision
 
 - **App data**: option A. One `AppStore` Durable Object per app (`idFromName(appId)`), SQLite storage backend, holding documents, the change feed, subscriptions, leases, jobs and the app log.
-- **Registry**: D1, one database `quickapp-registry`, for apps, versions, file maps, grants, tokens, sessions, audit and usage.
+- **Registry**: D1, one database `artefact-registry`, for apps, versions, file maps, grants, tokens, sessions, audit and usage.
 - **Files**: R2, content-addressed (`files/<sha256>`), plus assets, raw ingests and exports.
 - **KV**: only `OAUTH_KV`, because `@cloudflare/workers-oauth-provider` requires it.
 
