@@ -5,3 +5,9 @@ tasks:
   typecheck:
     command: tsc --noEmit
     inputs: ["src/**/*", "tsconfig.json", "*.config.ts"]
+
+  # The project's own tests, from the repository's vitest config. No workerd: a test that needs
+  # the Workers runtime says so in its own task.
+  test:
+    command: vitest run --root $workspaceRoot $projectRoot/src
+    inputs: ["src/**/*", "/vitest.config.ts"]

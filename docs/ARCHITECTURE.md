@@ -141,8 +141,8 @@ artefact/
 │   ├── worker/          # @artefact/worker: the one deployable (Hono, ArtefactStore, wrangler.jsonc)
 │   └── hub/             # @artefact/hub: the hub UI, React + Vite SPA, built into static assets
 ├── packages/
-│   ├── contract/        # @artefact/contract: zod routes, wire protocol, artefact.json schema, capability types
-│   ├── core/            # @artefact/core: neutral engine logic: path grammar, rules, query matching, diffs, cron
+│   ├── contract/        # @artefact/contract: path grammar, rules, query matching, wire protocol, artefact.json schema, kind interface, error codes
+│   ├── core/            # @artefact/core: neutral engine logic that is not the contract: diffs, cron
 │   ├── sdk/             # @artefact/sdk: the in-page runtime (window.artefact.use, alias window.claude.use)
 │   ├── mcp/             # @artefact/mcp: MCP tool and resource definitions over the contract
 │   ├── cli/             # @artefact/cli: `bunx artefact deploy` and friends (published as the `artefact` binary)
@@ -157,7 +157,7 @@ artefact/
 | --- | --- | --- | --- |
 | `apps/worker` | Routing, auth, file serving, API, MCP endpoint, OAuth, `ArtefactStore`, cron handler | workerd | `contract`, `core`, `mcp`, `hono`, `@cloudflare/workers-oauth-provider` |
 | `apps/hub` | The owner's interface: spaces and folders, artefacts, history, previews, data browser, grants, tokens, jobs, hooks, settings | browser | `contract` (typed client), `@forgeron/ui`, `react` |
-| `packages/contract` | The one contract: HTTP routes as data (`defineRoute`, as in StackForge's `platform-contract`), WebSocket messages, `artefact.json` schema, error codes, capability TypeScript types | neutral | `zod` only |
+| `packages/contract` | The one contract: path grammar, access rules, query matching and order, field operators, WebSocket messages, `artefact.json` schema, error codes, the kind interface; HTTP routes as data (`defineRoute`, as in StackForge's `platform-contract`) and capability TypeScript types follow with their steps | neutral | `zod` only |
 | `packages/core` | Logic both the Durable Object and the page need: path grammar, rule evaluation, query matching and ordering, snapshot diffing, cron expression parsing | neutral, no `node:*`, no DOM | `contract` (types) |
 | `packages/sdk` | The in-page runtime: `use(name)`, the `db`, `room`, `sample`, `user`, `assets`, `downloads` namespaces, socket and offline cache | browser | `contract` (types), `core` |
 | `packages/mcp` | MCP tools (names, descriptions, input schemas, handlers written against a narrow port) and resources | neutral | `contract` |
@@ -405,4 +405,4 @@ Nothing leaves the owner's account: no telemetry, no call home. `artefact export
 | Free plan | deploy | Assume Workers Paid; document what breaks on Free once measured |
 | Guests (share links, levels for other people) | after v1 | The rules language already has the levels; the principal and the invitation flow are missing |
 | Server-side app code (Worker Loader or similar) | after v1 | Not needed by LifeOS; would replace declarative hooks and jobs for complex cases |
-| `kind-app` as a package in v1, or only the kind interface implemented inside the Worker | step 1 | DEC-0009; a package is cleaner, the interface alone is faster |
+| `kind-app` as a package in v1, or only the kind interface implemented inside the Worker | step 1 | Resolved by the owner: the interface is in `packages/contract` (`kind.ts`), `app` implements it inside the Worker, and it moves to `packages/kind-app` with the second kind (DEC-0009) |

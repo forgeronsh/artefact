@@ -1,0 +1,1 @@
+{ "extends": "@artefact/tsconfig/base.json", "include": ["src"] }
