@@ -4,6 +4,8 @@
 
 This document is the contract between a page and the artefact instance that serves it: the global the page finds, the manifest that says what it may use, each capability, the errors, how the contract is versioned and how an app is tested without an instance. [mcp.md](mcp.md) is the same contract seen from the assistant, [pwa.md](pwa.md) from the phone's home screen. Storage and fan-out internals belong to `data-model.md` and `realtime.md`.
 
+**Scope.** An app is the first kind of artefact ([concept.md](concept.md), [DEC-0006](decisions/DEC-0006-artefacts-are-typed.md)). This contract is the runtime of the `app` kind. Later kinds ship their own viewer, served on the artefact's origin, and that viewer uses the same runtime (`use(name)`, `db`, `room`, `user`, `assets`) to read and write its content ([DEC-0009](decisions/DEC-0009-kinds-are-plugins.md)); nothing in this document changes for them. Where it says app, read an artefact of kind `app`.
+
 ## Contents
 
 1. [Concepts](#1-concepts)
@@ -34,7 +36,7 @@ This document is the contract between a page and the artefact instance that serv
 | Concept        | Definition                                                                                                                                                      |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Instance**   | One artefact deployment on one Cloudflare account, with one owner. One base domain (`example.com`).                                                              |
-| **App**        | A named set of files (`index.html` first, `artefact.json` beside it) with its own data, rules and jobs. Name `[a-z0-9-]`, 2 to 32 characters.                    |
+| **App**        | An artefact of kind `app`: a named set of files (`index.html` first, `artefact.json` beside it) with its own data, rules and jobs. Name `[a-z0-9-]`, 2 to 32 characters. |
 | **Draft**      | The one mutable working copy of an app's files. The assistant writes here.                                                                                     |
 | **Version**    | An immutable snapshot of the draft, numbered `1, 2, 3…`. Exactly one version is **live**; every version keeps its own preview URL.                            |
 | **Capability** | A named namespace the page asks for (`db`, `room`, `sample`…). Declared in `artefact.json`; absent from it means `use()` resolves `null`.                        |
@@ -51,7 +53,7 @@ Who holds which level, in v1:
 | Principal                                      | Level                                                     |
 | ---------------------------------------------- | --------------------------------------------------------- |
 | The owner, signed in                           | `owner`                                                   |
-| The assistant, through MCP                     | `owner` (it can test rules with `asLevel`, mcp.md §4.11)  |
+| The assistant, through MCP                     | an agent principal at min(grantor, grant): `owner` in v1 (it can test rules with `asLevel`, mcp.md §4.11; DEC-0008) |
 | A token or an ingestion hook                   | the level written on the token, per app (never `owner`)   |
 | A guest (reserved, not in v1)                  | `view`, `interact` or `admin`, given by the owner         |
 | A job                                          | `admin` on its own app                                    |
@@ -81,7 +83,7 @@ Requirements and fallback:
 
 - Per-app origins need a domain on Cloudflare with a proxied wildcard DNS record (`*.example.com`) and a Worker route `*.example.com/*`. Cloudflare's free Universal SSL certificate covers the apex and one level of subdomains, so `v7--habits.example.com` (one level, `--` as separator) is covered and `v7.habits.example.com` (two levels) would not be.
 - On `*.workers.dev` alone there are no wildcard subdomains. artefact then serves apps under paths (`/a/habits/`) on one origin: **trial mode**. In trial mode every app shares the hub's origin and therefore its trust; `artefact deploy` says so and the hub shows a banner. It is not the supported way to run several apps.
-- Preview origins (`vN--`, `draft--`) read and write the **same data** as the live version, as artifact versions do. `app_preview` opens them read-only by default (mcp.md §4.9); a page sees `artefact.app.readonly === true` and every write rejects `read_only`.
+- Preview origins (`vN--`, `draft--`) read and write the **same data** as the live version, as artifact versions do. `artefact_preview` opens them read-only by default (mcp.md §4.9); a page sees `artefact.app.readonly === true` and every write rejects `read_only`.
 
 The instance's Worker serves each HTML file of a version and inserts, as the first child of `<head>`, one `<script src="/_artefact/runtime/1.x.y.js">` (Workers `HTMLRewriter`). A page that wants to place it itself sets `"inject": false` in its manifest and includes `/_artefact/runtime.js`.
 
@@ -186,7 +188,7 @@ if (!db) {
 | -------------- | -------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `name`         | `string` `[a-z0-9-]{2,32}`             | required       | App id; its subdomain. Reserved: `hub`, `www`, `api`, `mcp`, `in`, `auth`, `draft`, and any name with `--`. |
 | `title`        | `string`                               | `name`         | Display name in the hub and default PWA name.                                                               |
-| `description`  | `string`                               | `""`           | One sentence; shown to the assistant in `apps_list`.                                                        |
+| `description`  | `string`                               | `""`           | One sentence; shown to the assistant in `artefacts_list`.                                                        |
 | `runtime`      | `"MAJOR.MINOR"`                        | required       | Lowest contract this app needs (§15).                                                                       |
 | `entry`        | path                                   | `index.html`   | The document served at `/`.                                                                                 |
 | `inject`       | `boolean`                              | `true`         | Insert the runtime script automatically (§2).                                                               |
@@ -200,7 +202,7 @@ if (!db) {
 | `logs`         | `{ errors: boolean }`                  | `{ errors: true }` | Report page errors to the app's log (§14).                                                             |
 | `pwa`          | object, [pwa.md](pwa.md) §3            | derived        | Manifest fields of the installed app.                                                                       |
 
-Validation happens at `app_publish`: an invalid manifest refuses the publish with every error listed (path, message). The draft may hold an invalid manifest; its preview then serves with no capability and a banner.
+Validation happens at `artefact_publish`: an invalid manifest refuses the publish with every error listed (path, message). The draft may hold an invalid manifest; its preview then serves with no capability and a banner.
 
 `collections.<c>.schema`, when present, is enforced on every write from every interface (page, MCP, API, hooks, jobs): a write that does not validate rejects `invalid_argument` naming the field. Without a schema a collection accepts any JSON object within the limits. Schema support is a subset of JSON Schema 2020-12 (`type`, `properties`, `required`, `enum`, `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`, `items`, `additionalProperties`); the exact subset is an open question.
 
@@ -222,7 +224,7 @@ Same grammar as artifacts:
 - Segments use letters, digits and `_ - . ~ : @ +`, never `.` or `..` alone; at most 200 bytes per segment, 1,000 bytes and 16 segments per path.
 - `db.doc()` and `db.collection()` throw a `TypeError` synchronously for a malformed path or the wrong parity. Building a reference never touches the network.
 - `data/users/<id>` is the collection of one viewer's private documents, `<id>` being `await user.id()` (§7). A per-viewer document is `data/users/<id>/profile` (4 segments); a named private list is `data/users/<id>/profile/decks` (5).
-- Top-level collections whose name starts with `_` are reserved for the instance (`_jobs`, `_hooks`). A write there rejects `invalid_argument`. (Divergence: artifacts reserve nothing; no known page uses a leading `_`.)
+- Top-level collections whose name starts with `_` are reserved for the instance (`_jobs`, `_hooks`; later `_comments`, `_schema`, `_views`, concept.md). A write there rejects `invalid_argument`. (Divergence: artifacts reserve nothing; no known page uses a leading `_`.)
 - Deleting a document does not delete documents nested under its path.
 
 ### 5.2 References and snapshots
@@ -572,7 +574,7 @@ The model ids behind each tier are instance settings, not part of the contract; 
 - `sample.json` asks for JSON matching `schema` and parses it; a reply that does not parse or validate rejects `invalid_output` with `e.text` holding the raw answer.
 - The first call does **not** prompt the viewer (one owner, own key). A guest's page gets `null` from `use("sample")` unless the owner allows guests in the hub (reserved).
 - Rejections: `rate_limited` (back off, never loop), `quota_exceeded` (daily budget spent), `not_granted` (sample disabled for this app in the hub), `unavailable` (provider down), `aborted`, `unsupported`, `invalid_output`. A partial answer is in `e.text`.
-- Every call is logged with app, tier, model, tokens and duration (never the content), visible in `app_logs` and the hub.
+- Every call is logged with app, tier, model, tokens and duration (never the content), visible in `artefact_logs` and the hub.
 
 ## 9. `assets`
 
@@ -720,7 +722,7 @@ Guarantees and non-guarantees (the shape of StackForge's `schedule` contract):
 | JOB-01   | A run never starts before its due time.                                                                                                                     |
 | JOB-02   | Each run has a unique `runId`, available as `{{run.id}}`; writes of a sample job use it as idempotency key, so a run executed twice writes once.          |
 | JOB-03   | A job writes with level `admin` on its own app, under the app's rules and schemas, and never into another app.                                             |
-| JOB-04   | Every run, success or failure, is recorded (last 100 per job) and visible in `app_logs` and the hub.                                                       |
+| JOB-04   | Every run, success or failure, is recorded (last 100 per job) and visible in `artefact_logs` and the hub.                                                       |
 | JOB-N1   | A run may start late (seconds to a minute; more if the account is throttled) and may, rarely, run twice. Make actions idempotent.                          |
 | JOB-N2   | A run missed while the instance was unavailable is not replayed beyond the latest due occurrence.                                                          |
 
@@ -764,7 +766,7 @@ Branch on `code`, never on `message`. Treat an unknown code as `unavailable`.
 | `aborted`             | sample                     | The `signal` aborted.                                                                          | Nothing.                                              | implied   |
 | `capability_disabled` | all                        | Declared, but the runtime serving the page cannot run it.                                     | Hide the feature.                                     | yes       |
 
-The runtime reports every unhandled rejection and `window.onerror` of the page, with the code and a stack, to the app's log (`app_logs`, mcp.md §4.10), without document contents. A page opts out with `"logs": { "errors": false }` in `artefact.json`.
+The runtime reports every unhandled rejection and `window.onerror` of the page, with the code and a stack, to the app's log (`artefact_logs`, mcp.md §4.10), without document contents. A page opts out with `"logs": { "errors": false }` in `artefact.json`.
 
 ## 15. Versioning of the contract
 
@@ -776,8 +778,8 @@ Like artifacts, a page runs against a **runtime contract** with a version. artef
 | `MINOR`  | Something is added (a capability, an option, a code). Old pages keep working.                           |
 | `PATCH`  | A fix that changes no documented behaviour.                                                             |
 
-- `artefact.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), `app_publish` refuses with `RUNTIME_UNSUPPORTED`.
-- An instance serves the current major and the previous one for at least 12 months after a new major ships. A page on a dropped major is served without capabilities and with a banner; `apps_list` flags it.
+- `artefact.json` states `"runtime": "1.2"`: the lowest minor this app needs. The instance serves its newest `1.x.y` at or above it. If it has none (an older instance), `artefact_publish` refuses with `RUNTIME_UNSUPPORTED`.
+- An instance serves the current major and the previous one for at least 12 months after a new major ships. A page on a dropped major is served without capabilities and with a banner; `artefacts_list` flags it.
 - `artefact.version.runtime` is the exact runtime served, `artefact.version.contract` the `MAJOR.MINOR` it implements.
 - The runtime script URL carries its version (`/_artefact/runtime/1.2.3.js`) and is cached immutably; the HTML is not cached by the CDN, so a runtime update reaches pages on their next load.
 - The contract (this document, the JSON Schema, the TypeScript types in `@artefact/sdk`) is published with each artefact release; `CHANGELOG.md` lists contract changes separately.
@@ -800,7 +802,7 @@ const db = window.claude && window.claude.use ? await window.claude.use("db") : 
 | `artifact` / `self`          | `null` in v1 (open question: map to a reserved document).                                             |
 | `comments`, `mcp`, `files`, `tts`, `desktop`, `ui` | `null`. A page must already handle `null`.                                      |
 
-The artifact declaration (made with `declare_capabilities`) becomes the `capabilities` object of `artefact.json` as it is: same names, same settings, same rules. Moving an artifact to artefact needs no special tool (mcp.md §4.17): the assistant copies the page and declaration with `app_files_write`, and the data by reading it with the artifact's `db_list` and writing it with `data_write`.
+The artifact declaration (made with `declare_capabilities`) becomes the `capabilities` object of `artefact.json` as it is: same names, same settings, same rules. Moving an artifact to artefact needs no special tool (mcp.md §4.17): the assistant copies the page and declaration with `files_write`, and the data by reading it with the artifact's `db_list` and writing it with `data_write`.
 
 ## 17. Testing locally: the mock runtime
 

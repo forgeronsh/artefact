@@ -1,15 +1,39 @@
 {
   "name": "artefact",
   "short_name": "artefact",
-  "description": "The hub of your artefact instance: apps, data, connections and jobs.",
-  "start_url": "./index.html#apps",
+  "description": "artefact: your artefacts, the agents that work on them and the people you share them with, on your own Cloudflare account.",
+  "start_url": "./index.html#library",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0a0a0a",
   "theme_color": "#0a0a0a",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Inbox",
+      "url": "./index.html#inbox"
+    },
+    {
+      "name": "Recents",
+      "url": "./index.html#recents"
+    },
+    {
+      "name": "Agents",
+      "url": "./index.html#agents"
+    }
   ]
 }

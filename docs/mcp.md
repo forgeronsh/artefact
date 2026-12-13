@@ -4,6 +4,8 @@
 
 The assistant is artefact's editor. This document is its contract: how it connects, the tools it calls, the resources it reads first, how it builds an app end to end, and the two interfaces that do the same without an assistant: the HTTP API and the ingestion endpoint. Every operation here acts on the same objects as the page SDK (apps, versions, files, collections, documents, rules, jobs, tokens) and goes through the same rule engine and schema validator.
 
+**Artefacts and kinds.** An app is the first kind of artefact ([concept.md](concept.md), [DEC-0006](decisions/DEC-0006-artefacts-are-typed.md)). The tool names are already generic so that later kinds add tools without renaming these: generic `artefact_*` tools work on any artefact, content-model tools (`files_*` for kinds stored as files, `data_*` and `rules_set` for records) work on any kind that uses that model, and kind tools (`slide_set`, `doc_edit`…) come with their kinds. In v1 the only kind is `app`, so every artefact below is an app. Agents are principals of their own, bounded by the person who granted them ([DEC-0008](decisions/DEC-0008-agents-are-principals.md)).
+
 ## Contents
 
 1. [Transport](#1-transport)
@@ -61,9 +63,9 @@ Scopes, shared with HTTP API tokens (§9):
 
 | Scope          | Opens                                                                                       | Sensitive |
 | -------------- | ------------------------------------------------------------------------------------------- | --------- |
-| `apps:read`    | `apps_list`, `app_file_read`, `app_versions`, `app_preview`, `app_logs`, resources          |           |
-| `apps:write`   | `app_create`, `app_files_write`, `template_install`, `capabilities_set`                      |           |
-| `apps:publish` | `app_publish`, `app_rollback`                                                               |           |
+| `artefacts:read`    | `artefacts_list`, `file_read`, `artefact_versions`, `artefact_preview`, `artefact_logs`, resources          |           |
+| `artefacts:write`   | `artefact_create`, `files_write`, `template_install`, `capabilities_set`                      |           |
+| `artefacts:publish` | `artefact_publish`, `artefact_rollback`                                                               |           |
 | `data:read`    | `data_get`, `data_list`, `data_query`                                                       |           |
 | `data:write`   | `data_write`                                                                                |           |
 | `rules:write`  | `rules_set`                                                                                 | yes       |
@@ -73,7 +75,7 @@ Scopes, shared with HTTP API tokens (§9):
 
 A typical assistant grant asks for all of them; the consent screen marks the sensitive ones and the owner may untick them. A tool whose scope is missing is still listed (clients cache lists) and returns `FORBIDDEN` naming the scope.
 
-The assistant acts as the owner (`owner` level) on the apps of its grant, except where `self` rules refuse everyone (sdk.md §5.8). It can lower itself with `asLevel` to test rules.
+The assistant is an agent principal (`agt_…`) whose level on an artefact is the lower of its grantor's and its grant's ([DEC-0008](decisions/DEC-0008-agents-are-principals.md)). In v1 the grantor is the owner, so it acts at `owner` level on the artefacts of its grant, except where `self` rules refuse everyone (sdk.md §5.8). It can lower itself with `asLevel` to test rules.
 
 ## 3. Conventions for every tool
 
@@ -82,14 +84,15 @@ The assistant acts as the owner (`owner` level) on the apps of its grant, except
 | Naming            | `<area>_<verb>` or `<object>_<verb>`, snake case.                                                                                                                     |
 | Schemas           | Every tool publishes `inputSchema` and `outputSchema` (JSON Schema). Results carry `structuredContent` and a short text summary in `content`.                          |
 | Annotations       | `readOnlyHint`, `destructiveHint`, `idempotentHint` set on every tool (table in §4).                                                                                  |
-| App argument      | `app` is the app's name.                                                                                                                                              |
+| Artefact argument | `artefact` is the artefact's slug (an app's name in v1).                                                                                                              |
+| Attribution       | Every mutating call is recorded with the agent principal (`agt_…`, one per client and grantor), the person it acts for, and the session ([DEC-0008](decisions/DEC-0008-agents-are-principals.md)). |
 | Versions          | Every write to something that exists carries the version read: `ifVersion` for documents, `baseRev` for the draft, `expectLive` for the live pointer. A stale one is refused with `CONFLICT` and nothing changes. |
 | Idempotency       | Every mutating tool accepts `idempotencyKey` (16 to 128 characters `[A-Za-z0-9_-]`). A retry with the same key within 24 hours returns the first result without acting again; the same key with a different input returns `CONFLICT`. |
 | Pagination        | Lists return `nextCursor`; pass it back as `cursor`.                                                                                                                  |
 | Output size       | A result is capped at 100 KB of `structuredContent`. Over it, the tool returns what fits, `truncated: true` and a cursor or a narrower suggestion.                     |
 | Untrusted content | File contents, documents, logs and hook payloads are wrapped, in the text `content`, in a marker naming them as data written by pages, hooks or people, not instructions. |
 | Rate limits       | Per grant: 120 tool calls per minute; 600 document operations per minute; 30 publishes per hour; 20 screenshots per hour. Over them, `RATE_LIMITED` with `retryAfterMs`. Counted in a Durable Object or the Workers rate limiting binding. |
-| Audit             | Every mutating call is logged with the grant, tool, app, idempotency key and result (never document bodies), visible in `app_logs` (`kind: "mcp"`) and the hub.     |
+| Audit             | Every mutating call is logged with the grant, tool, app, idempotency key and result (never document bodies), visible in `artefact_logs` (`kind: "mcp"`) and the hub.     |
 
 ## 4. Tools
 
@@ -98,24 +101,36 @@ Nineteen tools: the eighteen operations below plus `guide`, which serves the SDK
 | #  | Tool               | Scope          | Read only | Destructive | Idempotent |
 | -- | ------------------ | -------------- | --------- | ----------- | ---------- |
 | 1  | `guide`            | none           | yes       | no          | yes        |
-| 2  | `apps_list`        | `apps:read`    | yes       | no          | yes        |
-| 3  | `app_create`       | `apps:write`   | no        | no          | with key   |
-| 4  | `app_files_write`  | `apps:write`   | no        | no (draft)  | with key   |
-| 5  | `app_file_read`    | `apps:read`    | yes       | no          | yes        |
-| 6  | `app_publish`      | `apps:publish` | no        | no          | with key   |
-| 7  | `app_versions`     | `apps:read`    | yes       | no          | yes        |
-| 8  | `app_rollback`     | `apps:publish` | no        | yes         | yes        |
-| 9  | `app_preview`      | `apps:read`    | yes       | no          | yes        |
-| 10 | `app_logs`         | `apps:read`    | yes       | no          | yes        |
+| 2  | `artefacts_list`        | `artefacts:read`    | yes       | no          | yes        |
+| 3  | `artefact_create`       | `artefacts:write`   | no        | no          | with key   |
+| 4  | `files_write`  | `artefacts:write`   | no        | no (draft)  | with key   |
+| 5  | `file_read`    | `artefacts:read`    | yes       | no          | yes        |
+| 6  | `artefact_publish`      | `artefacts:publish` | no        | no          | with key   |
+| 7  | `artefact_versions`     | `artefacts:read`    | yes       | no          | yes        |
+| 8  | `artefact_rollback`     | `artefacts:publish` | no        | yes         | yes        |
+| 9  | `artefact_preview`      | `artefacts:read`    | yes       | no          | yes        |
+| 10 | `artefact_logs`         | `artefacts:read`    | yes       | no          | yes        |
 | 11 | `data_get`         | `data:read`    | yes       | no          | yes        |
 | 12 | `data_list`        | `data:read`    | yes       | no          | yes        |
 | 13 | `data_query`       | `data:read`    | yes       | no          | yes        |
 | 14 | `data_write`       | `data:write`   | no        | yes         | with key   |
 | 15 | `rules_set`        | `rules:write`  | no        | yes         | yes        |
-| 16 | `capabilities_set` | `apps:write`   | no        | no (draft)  | yes        |
-| 17 | `template_install` | `apps:write`   | no        | no          | with key   |
+| 16 | `capabilities_set` | `artefacts:write`   | no        | no (draft)  | yes        |
+| 17 | `template_install` | `artefacts:write`   | no        | no          | with key   |
 | 18 | `jobs_schedule`    | `jobs:write`   | no        | yes (delete)| with key   |
 | 19 | `tokens_create`    | `tokens:write` | no        | no          | with key   |
+
+Layers, and what comes after v1 (names reserved now, specified with their phase in [concept.md](concept.md)):
+
+| Layer | v1 | Later |
+| --- | --- | --- |
+| Generic (any artefact) | `guide`, `artefacts_list`, `artefact_create`, `artefact_publish`, `artefact_versions`, `artefact_rollback`, `artefact_preview`, `artefact_logs`, `template_install`, `capabilities_set`, `jobs_schedule`, `tokens_create` | `artefact_update` (title, folder, instructions), `artefact_delete`, `artefact_share`, `artefact_export`, `comments_list`, `comment_post`, `comment_resolve`, `inbox`, `search`; `template_install` folds into `artefact_create { template }` |
+| Content model `files` | `files_write`, `file_read` | |
+| Content model `records` | `data_get`, `data_list`, `data_query`, `data_write`, `rules_set` | `schema_set`, `view_set` (database) |
+| Content model `text` | | `doc_read`, `doc_edit`, `doc_suggest` |
+| Kind tools | none (`app` uses the layers above) | `slide_set`, `board_apply`, `chart_set`… listed only when the kind is installed |
+
+`artefact_publish` freezes the draft for `files` kinds (the only behaviour in v1) and records a named checkpoint for `records` and `text` kinds later. New scopes arrive with their tools: `share:write` and `comments:write` (v2).
 
 Schemas below are sketches in TypeScript notation; the published JSON Schemas are generated from the same Zod definitions the HTTP API uses.
 
@@ -129,15 +144,15 @@ input:  { topic?: "index" | "manifest" | "db" | "room" | "user" | "sample" | "as
 output: { runtime: string; topic: string; text: string; types?: string }
 ```
 
-### 4.2 `apps_list`
+### 4.2 `artefacts_list`
 
 ```ts
 input:  { cursor?: string; limit?: number /* 1-100, default 50 */ }
 output: {
   instance: { domain: string; trialMode: boolean; runtimes: string[]; sample: { providers: string[]; tiers: string[] };
               screenshots: boolean; push: boolean };
-  apps: Array<{
-    name: string; title: string; description: string;
+  artefacts: Array<{
+    name: string; kind: "app"; title: string; description: string;
     live: { version: number; url: string } | null;
     draft: { rev: number; dirty: boolean; previewUrl: string };   // dirty: differs from live
     capabilities: string[]; collections: Array<{ path: string; count: number }>;
@@ -152,22 +167,22 @@ output: {
 
 Inlining the start of `instructions.md` means the assistant meets it even if its client never reads resources.
 
-### 4.3 `app_create`
+### 4.3 `artefact_create`
 
 ```ts
-input:  { name: string; title?: string; description?: string; idempotencyKey?: string }
-output: { app: string; draftRev: 1; previewUrl: string; files: string[] }
+input:  { kind?: "app" /* default; the only kind in v1 */; name: string; title?: string; description?: string; idempotencyKey?: string }
+output: { artefact: string; kind: "app"; draftRev: 1; previewUrl: string; files: string[] }
 ```
 
-Creates the app with a draft holding three files: a minimal `index.html` (uses `artefact.use("db")` with the null branch), `artefact.json` (name, title, `runtime`, `db: {}`), and `instructions.md` (a skeleton with headings: purpose, data model, conventions, never do). No version is published; there is no live URL until `app_publish`. Refused with `CONFLICT` if the name exists, `INVALID` if reserved (sdk.md §4).
+Creates the artefact. For the `app` kind, it creates the app with a draft holding three files: a minimal `index.html` (uses `artefact.use("db")` with the null branch), `artefact.json` (name, title, `runtime`, `db: {}`), and `instructions.md` (a skeleton with headings: purpose, data model, conventions, never do). No version is published; there is no live URL until `artefact_publish`. Refused with `CONFLICT` if the name exists, `INVALID` if reserved (sdk.md §4).
 
-### 4.4 `app_files_write`
+### 4.4 `files_write`
 
 Writes the draft. Several operations, applied all or none.
 
 ```ts
 input: {
-  app: string;
+  artefact: string;
   baseRev: number;                 // the draft revision you last read or wrote
   ops: Array<                      // 1-100 ops
     | { op: "replace"; path: string; content: string; encoding?: "utf8" | "base64" }  // create or overwrite
@@ -193,22 +208,22 @@ Guard rails:
 - Caps: 2 MiB per text file, 5 MiB per base64 file in one call; 500 files and 25 MiB per version. A larger binary (a video) goes through the HTTP API (`PUT /api/v1/apps/{app}/draft/files/{path}`) or the `assets` capability.
 - Types served: by extension, from a fixed table; unknown extensions are served `application/octet-stream` with `attachment`.
 
-### 4.5 `app_file_read`
+### 4.5 `file_read`
 
 ```ts
-input:  { app: string; path: string; target?: "draft" | "live" | number; offset?: number; limit?: number /* lines */ }
+input:  { artefact: string; path: string; target?: "draft" | "live" | number; offset?: number; limit?: number /* lines */ }
 output: { path: string; target: "draft" | number; rev: number; size: number; sha256: string;
           content: string; encoding: "utf8" | "base64"; totalLines: number; nextOffset: number | null }
 ```
 
 With `path: ""`, returns the file list of the target instead of a content.
 
-### 4.6 `app_publish`
+### 4.6 `artefact_publish`
 
 Freezes the draft as a new version and, by default, makes it live.
 
 ```ts
-input:  { app: string; draftRev: number; label?: string; live?: boolean /* default true */; idempotencyKey?: string }
+input:  { artefact: string; draftRev: number; label?: string; live?: boolean /* default true */; idempotencyKey?: string }
 output: {
   version: number; live: boolean;
   previewUrl: string;              // https://v<N>--<app>.example.com
@@ -229,26 +244,26 @@ Checks before anything is written, each failure listed with its path:
 
 Effects when `live`: the new rules apply from the next call; static jobs and hooks are registered; pages open on the old version get the runtime's `update` event. Data is never versioned or migrated by a publish.
 
-### 4.7 `app_versions` and 4.8 `app_rollback`
+### 4.7 `artefact_versions` and 4.8 `artefact_rollback`
 
 ```ts
-// app_versions
-input:  { app: string; cursor?: string; limit?: number }
+// artefact_versions
+input:  { artefact: string; cursor?: string; limit?: number }
 output: { live: number | null; versions: Array<{ version: number; label: string | null; createdAt: string; by: string;
           files: number; bytes: number; previewUrl: string; runtime: string }>; nextCursor: string | null }
 
-// app_rollback
-input:  { app: string; version: number; expectLive: number }
+// artefact_rollback
+input:  { artefact: string; version: number; expectLive: number }
 output: { live: number; previous: number; warnings: string[] }
 ```
 
-`app_rollback` moves the live pointer to an existing version; it creates nothing and changes no data. `expectLive` must be the current live version (`CONFLICT` otherwise). The warnings say what changes and what does not: documents written by the newer version stay as they are (data is not versioned); rules, static jobs and hooks belong to the version, so the target version's replace the current ones. Destructive hint set, because a rollback changes what users run.
+`artefact_rollback` moves the live pointer to an existing version; it creates nothing and changes no data. `expectLive` must be the current live version (`CONFLICT` otherwise). The warnings say what changes and what does not: documents written by the newer version stay as they are (data is not versioned); rules, static jobs and hooks belong to the version, so the target version's replace the current ones. Destructive hint set, because a rollback changes what users run.
 
-### 4.9 `app_preview`
+### 4.9 `artefact_preview`
 
 ```ts
 input: {
-  app: string;
+  artefact: string;
   target?: "draft" | "live" | number;    // default "draft"
   mode?: "url" | "screenshot";            // default "url"
   path?: string;                          // e.g. "/#reports"
@@ -266,13 +281,13 @@ output: {
 ```
 
 - `mode: "url"` returns a link the owner can open, or a client can render. The grant only opens that app and target, read-only unless `data: "live"`.
-- `mode: "screenshot"` needs Cloudflare **Browser Rendering** bound to the Worker (the `browser` binding, driven with its Puppeteer or Playwright fork). It has its own plan limits and costs; when not bound, the instance reports `screenshots: false` in `apps_list` and this mode returns `UNSUPPORTED`.
+- `mode: "screenshot"` needs Cloudflare **Browser Rendering** bound to the Worker (the `browser` binding, driven with its Puppeteer or Playwright fork). It has its own plan limits and costs; when not bound, the instance reports `screenshots: false` in `artefacts_list` and this mode returns `UNSUPPORTED`.
 - A read-only preview runs every capability except writes (sdk.md §2): `sample` calls in a preview count against the app's budget, so screenshots of pages that call `sample` on load spend tokens.
 
-### 4.10 `app_logs`
+### 4.10 `artefact_logs`
 
 ```ts
-input:  { app: string; kinds?: Array<"page" | "job" | "hook" | "sample" | "mcp" | "publish">;
+input:  { artefact: string; kinds?: Array<"page" | "job" | "hook" | "sample" | "mcp" | "publish">;
           level?: "error" | "warn" | "info"; since?: string; cursor?: string; limit?: number /* default 50, max 200 */ }
 output: { entries: Array<{ at: string; kind: string; level: string; message: string;
           code?: string; version?: number; runId?: string; hook?: string; details?: object }>; nextCursor: string | null }
@@ -284,16 +299,16 @@ Sources: page errors reported by the runtime (sdk.md §14), job runs, hook deliv
 
 ```ts
 // data_get
-input:  { app: string; paths: string[] /* 1-50 document paths */; asLevel?: "view" | "interact" | "admin" }
+input:  { artefact: string; paths: string[] /* 1-50 document paths */; asLevel?: "view" | "interact" | "admin" }
 output: { docs: Array<{ path: string; exists: boolean; data?: object; version?: number; updatedAt?: string; tooLarge?: boolean }> }
 
 // data_list
-input:  { app: string; collection: string; cursor?: string; limit?: number /* 1-1000, default 100 */;
+input:  { artefact: string; collection: string; cursor?: string; limit?: number /* 1-1000, default 100 */;
           fields?: string[] /* top-level fields to return */; asLevel?: Level }
 output: { docs: Array<{ id: string; path: string; data?: object; version: number; updatedAt: string }>; count: number; nextCursor: string | null }
 
 // data_query
-input:  { app: string; collection: string;
+input:  { artefact: string; collection: string;
           where?: Array<{ field: string; op: "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not-in" | "array-contains"; value: unknown }>;
           orderBy?: { field: string; direction?: "asc" | "desc" }; limit?: number; cursor?: string; fields?: string[]; asLevel?: Level }
 output: same as data_list
@@ -308,7 +323,7 @@ output: same as data_list
 
 ```ts
 input: {
-  app: string;
+  artefact: string;
   ops: Array<{                     // 1-50, applied all or none
     op: "set" | "merge" | "update" | "delete";
     path: string;
@@ -340,7 +355,7 @@ Replaces `capabilities.db.rules` of the draft manifest, after checking them, and
 
 ```ts
 input: {
-  app: string;
+  artefact: string;
   rules: Array<{ path: string; read?: Level | "self" | "owner"; write?: Level | "self" | "owner" }>;
   baseRev: number;
   check?: Array<{ path: string; level: "view" | "interact" | "admin" | "owner"; action: "read" | "write"; self?: boolean }>;
@@ -361,7 +376,7 @@ Replaces whole sections of the draft's `artefact.json`, validated, without touch
 
 ```ts
 input: {
-  app: string; baseRev: number;
+  artefact: string; baseRev: number;
   set: Partial<{ capabilities: object; exports: object; imports: object; hooks: object; network: object; pwa: object; collections: object }>;
   testHooks?: Array<{ hook: string; contentType: string; body: string }>; // run mappings on sample payloads
   publish?: boolean;
@@ -379,21 +394,21 @@ A section passed replaces the section; a section absent is unchanged; `{}` clear
 input: { template: string;        // a bundled template ("lifeos", "habits", "blank") or an https URL of a .artefact.json bundle
          name: string; seed?: boolean /* write the template's sample data, default false */; publish?: boolean;
          idempotencyKey?: string }
-output: { app: string; draftRev: number; version?: number; previewUrl: string; seeded: number; instructions: string }
+output: { artefact: string; draftRev: number; version?: number; previewUrl: string; seeded: number; instructions: string }
 ```
 
 A bundle is one JSON file: files (base64 where binary), `artefact.json`, `instructions.md`, optional `seed` documents, and a SHA-256 the installer checks when the URL gives one (`#sha256=`). Templates never carry tokens or secrets. The bundle's capabilities and rules are shown in the result before publishing, so the assistant can say what the app will ask for.
 
-Moving an existing Claude artifact to artefact needs no special tool: the assistant reads the artifact's page and declaration with its artifact tools, writes them with `app_files_write` (the declaration becomes `capabilities`, sdk.md §16), reads the artifact's data with `db_list` and writes it with `data_write`.
+Moving an existing Claude artifact to artefact needs no special tool: the assistant reads the artifact's page and declaration with its artifact tools, writes them with `files_write` (the declaration becomes `capabilities`, sdk.md §16), reads the artifact's data with `db_list` and writes it with `data_write`.
 
 ### 4.18 `jobs_schedule`
 
 ```ts
 input:
-  | { app: string; op: "list" }
-  | { app: string; op: "set"; job: Job /* sdk.md §13 */; idempotencyKey?: string }
-  | { app: string; op: "delete"; id: string }
-  | { app: string; op: "run"; id: string; idempotencyKey?: string }
+  | { artefact: string; op: "list" }
+  | { artefact: string; op: "set"; job: Job /* sdk.md §13 */; idempotencyKey?: string }
+  | { artefact: string; op: "delete"; id: string }
+  | { artefact: string; op: "run"; id: string; idempotencyKey?: string }
 output:
   | { jobs: Array<Job & { source: "manifest" | "runtime"; nextRunAt: string | null; lastRun?: Run }> }
   | { id: string; nextRunAt: string | null }
@@ -413,7 +428,7 @@ For the iOS shortcut, the bank export, the scale bridge: a credential that is no
 ```ts
 input: {
   name: string;                    // "iPhone shortcut: weight"
-  scopes: Array<"data:read" | "data:write" | "hooks:post" | "apps:read">;
+  scopes: Array<"data:read" | "data:write" | "hooks:post" | "artefacts:read">;
   apps: string[];                  // at least one; "*" refused through MCP
   level?: "view" | "interact" | "admin";   // default "interact"
   hooks?: string[];                // with hooks:post: restrict to these hooks ("<app>/<hook>")
@@ -425,7 +440,7 @@ output: { id: string; token: string /* shown once */; prefix: string; expiresAt:
           examples: { curl: string; url?: string } }
 ```
 
-Guard rails: through MCP a token can never hold more than the grant that creates it, never `apps:write`, `apps:publish`, `rules:write`, `jobs:write` or `tokens:write`, never `owner` level, never all apps. Broader tokens (CI publishing an app built elsewhere) are made in the hub. Every token appears in the hub with its creator ("MCP grant: Claude"), last use and a revoke button. The token is returned once; the instance stores only its hash. The idempotency key does not replay the secret: a retry with the same key returns `CONFLICT` with the existing token's id.
+Guard rails: through MCP a token can never hold more than the grant that creates it, never `artefacts:write`, `artefacts:publish`, `rules:write`, `jobs:write` or `tokens:write`, never `owner` level, never all apps. Broader tokens (CI publishing an app built elsewhere) are made in the hub. Every token appears in the hub with its creator ("MCP grant: Claude"), last use and a revoke button. The token is returned once; the instance stores only its hash. The idempotency key does not replay the secret: a retry with the same key returns `CONFLICT` with the existing token's id.
 
 ## 5. Resources
 
@@ -439,11 +454,11 @@ Guard rails: through MCP a token can never hold more than the grant that creates
 
 They are exposed as resource templates (`resources/templates/list`); `resources/list` returns the concrete URIs of every app in the grant. `resources/subscribe` on an `instructions.md` or a manifest notifies when another session changes it.
 
-**`instructions.md`** is a file of the app, edited like any other (`app_files_write`), and versioned with it. It is the app's memory for any assistant: purpose, collections and the meaning of their fields, id conventions (`checkins/<habit>_<date>`), what the page expects, what never to do (never rewrite `fin_tx` in bulk), and the history of decisions. `app_create` and templates write a skeleton; the assistant keeps it current at each change. It is never served to browsers.
+**`instructions.md`** is a file of the app, edited like any other (`files_write`), and versioned with it. It is the app's memory for any assistant: purpose, collections and the meaning of their fields, id conventions (`checkins/<habit>_<date>`), what the page expects, what never to do (never rewrite `fin_tx` in bulk), and the history of decisions. `artefact_create` and templates write a skeleton; the assistant keeps it current at each change. It is never served to browsers.
 
 **Inferred schema**: computed on read from up to 200 documents (most recent first): each top-level field with its observed types, how often it is present, and one example value (truncated to 80 characters). It is a description, not a constraint, and says so.
 
-Clients differ in whether they show resources to the model on their own (**UNVERIFIED** per client). That is why the essentials are also reachable by tools: `apps_list` inlines the start of `instructions.md`, `app_file_read` reads all of it, `guide` serves the reference, and the `initialize` instructions point to them.
+Clients differ in whether they show resources to the model on their own (**UNVERIFIED** per client). That is why the essentials are also reachable by tools: `artefacts_list` inlines the start of `instructions.md`, `file_read` reads all of it, `guide` serves the reference, and the `initialize` instructions point to them.
 
 ## 6. Errors
 
@@ -462,6 +477,7 @@ A tool error is a result with `isError: true` and `structuredContent: { error: {
 | `QUOTA_EXCEEDED`      | 422        | A count or storage cap is full.                                                      | `quota_exceeded`    |
 | `RATE_LIMITED`        | 429        | `details.retryAfterMs`.                                                              | `rate_limited`      |
 | `UNSUPPORTED`         | 501        | A feature not configured on this instance (screenshots without Browser Rendering). | `unsupported`       |
+| `APPROVAL_REQUIRED`   | 403        | v2: the action needs a person's approval (sharing, making public, deleting, loosening rules, tokens, bulk deletes); `details.approvalId` and `details.url`; retry with `approvalId` once approved ([DEC-0008](decisions/DEC-0008-agents-are-principals.md)). | —  |
 | `UPSTREAM`            | 502        | A model provider or a job's target failed.                                           | `unavailable`       |
 | `INTERNAL`            | 500        | Unexpected; the detail stays in the log, the message is generic.                    | `unavailable`       |
 
@@ -491,20 +507,20 @@ sequenceDiagram
 
     O->>A: "I want a habit tracker, reminder at 9 pm"
     A->>M: initialize (OAuth token, scopes, apps: all)
-    A->>M: apps_list
+    A->>M: artefacts_list
     M-->>A: instance info, existing apps, no "habits"
     A->>M: guide {topic: "db"} / {topic: "schedule"}
-    A->>M: app_create {name: "habits"}
+    A->>M: artefact_create {name: "habits"}
     M-->>A: draftRev 1, previewUrl, skeleton files
-    A->>M: app_files_write {baseRev 1, ops: replace index.html, artefact.json, instructions.md}
+    A->>M: files_write {baseRev 1, ops: replace index.html, artefact.json, instructions.md}
     M-->>A: draftRev 2, manifest valid
     A->>M: rules_set {baseRev 2, rules, check: [...]}
     M-->>A: draftRev 3, checks, exposes: []
-    A->>M: app_preview {target: draft, mode: screenshot, viewport: phone}
+    A->>M: artefact_preview {target: draft, mode: screenshot, viewport: phone}
     M->>B: open draft--habits (read-only grant)
     B-->>M: PNG, console errors
     M-->>A: image, console: [] 
-    A->>M: app_publish {draftRev 3}
+    A->>M: artefact_publish {draftRev 3}
     M->>W: freeze v1, register job "reminder", apply rules
     M-->>A: version 1, liveUrl https://habits.example.com
     A->>M: data_write {ops: set habits/h1..h3}   (starter data, after publish)
@@ -517,12 +533,12 @@ sequenceDiagram
 
 Rules of thumb the `guide` index states for assistants:
 
-1. Read `instructions.md` (or `apps_list`'s excerpt) before touching an existing app; update it in the same `app_files_write` as the change it explains.
+1. Read `instructions.md` (or `artefacts_list`'s excerpt) before touching an existing app; update it in the same `files_write` as the change it explains.
 2. Write the draft, check the manifest result, preview, then publish. Never publish a draft you have not previewed when the change touches the page.
 3. Starter data is written with `data_write` after publish, never by the page on load.
 4. Read before write: every `data_write` on existing documents carries the versions just read.
 5. Relay `rules_set.exposes` to the owner before publishing a loosening.
-6. Use `app_logs` after a publish to catch page errors from real devices.
+6. Use `artefact_logs` after a publish to catch page errors from real devices.
 
 ## 9. HTTP API
 
@@ -538,23 +554,23 @@ The same operations for scripts, CI and integrations, at `https://example.com/ap
 
 | MCP tool           | Method and path                                                       | Scope          | Notes                                                                 |
 | ------------------ | --------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------- |
-| `apps_list`        | `GET /apps`                                                           | `apps:read`    |                                                                       |
-| `app_create`       | `POST /apps`                                                          | `apps:write`   |                                                                       |
-| `app_files_write`  | `PATCH /apps/{app}/draft` (ops)                                       | `apps:write`   | `If-Match: "<draftRev>"`                                              |
-|                    | `PUT /apps/{app}/draft/files/{path}` (raw body)                       | `apps:write`   | large binaries, up to 25 MiB; `If-Match`                              |
-| `app_file_read`    | `GET /apps/{app}/files/{path}?target=`                                | `apps:read`    | raw body, `ETag: "<rev>"`                                             |
-| `app_publish`      | `POST /apps/{app}/versions`                                           | `apps:publish` | body `{draftRev, label, live}`                                        |
-| `app_versions`     | `GET /apps/{app}/versions`                                            | `apps:read`    |                                                                       |
-| `app_rollback`     | `PUT /apps/{app}/live` `{version}`                                    | `apps:publish` | `If-Match: "<live version>"`                                          |
-| `app_preview`      | `POST /apps/{app}/previews`                                           | `apps:read`    | returns URL or `image/png`                                            |
-| `app_logs`         | `GET /apps/{app}/logs`                                                | `apps:read`    | `?follow=1` streams SSE                                               |
+| `artefacts_list`        | `GET /apps`                                                           | `artefacts:read`    |                                                                       |
+| `artefact_create`       | `POST /apps`                                                          | `artefacts:write`   |                                                                       |
+| `files_write`  | `PATCH /apps/{app}/draft` (ops)                                       | `artefacts:write`   | `If-Match: "<draftRev>"`                                              |
+|                    | `PUT /apps/{app}/draft/files/{path}` (raw body)                       | `artefacts:write`   | large binaries, up to 25 MiB; `If-Match`                              |
+| `file_read`    | `GET /apps/{app}/files/{path}?target=`                                | `artefacts:read`    | raw body, `ETag: "<rev>"`                                             |
+| `artefact_publish`      | `POST /apps/{app}/versions`                                           | `artefacts:publish` | body `{draftRev, label, live}`                                        |
+| `artefact_versions`     | `GET /apps/{app}/versions`                                            | `artefacts:read`    |                                                                       |
+| `artefact_rollback`     | `PUT /apps/{app}/live` `{version}`                                    | `artefacts:publish` | `If-Match: "<live version>"`                                          |
+| `artefact_preview`      | `POST /apps/{app}/previews`                                           | `artefacts:read`    | returns URL or `image/png`                                            |
+| `artefact_logs`         | `GET /apps/{app}/logs`                                                | `artefacts:read`    | `?follow=1` streams SSE                                               |
 | `data_get`         | `GET /apps/{app}/docs/{path}`                                         | `data:read`    | `ETag: "<version>"`                                                   |
 | `data_list`, `data_query` | `GET /apps/{app}/collections/{path}` with `where`, `orderBy`, `limit`, `cursor` | `data:read` | `where=date:>=:2026-12-01` repeated, or `POST …/query` with JSON |
 | `data_write`       | `PUT` / `PATCH` / `DELETE /apps/{app}/docs/{path}`                    | `data:write`   | one document; `If-Match: "<version>"` required on existing; `If-None-Match: *` to create only |
 |                    | `POST /apps/{app}/batch` (ops, as MCP)                                | `data:write`   | all or none                                                           |
 | `rules_set`        | `PUT /apps/{app}/draft/rules`                                         | `rules:write`  |                                                                       |
-| `capabilities_set` | `PATCH /apps/{app}/draft/manifest`                                    | `apps:write`   |                                                                       |
-| `template_install` | `POST /apps` `{template, name}`                                       | `apps:write`   |                                                                       |
+| `capabilities_set` | `PATCH /apps/{app}/draft/manifest`                                    | `artefacts:write`   |                                                                       |
+| `template_install` | `POST /apps` `{template, name}`                                       | `artefacts:write`   |                                                                       |
 | `jobs_schedule`    | `GET/PUT/DELETE /apps/{app}/jobs/{id}`, `POST …/jobs/{id}/runs`       | `jobs:write`   |                                                                       |
 | `tokens_create`    | `POST /tokens`, `GET /tokens`, `DELETE /tokens/{id}`                  | `tokens:write` | list and revoke exist here, not in MCP                                |
 | (notify)           | `POST /apps/{app}/notify` `{title, body, url}`                        | `notify:send`  | to the app's subscribed devices                                       |
@@ -667,7 +683,7 @@ Filters: `string`, `number(decimalSeparator?)`, `round(n)`, `abs`, `neg`, `boole
 | `422`  | `onError: "reject"` and a record failed mapping, `require` or schema; `errors` lists up to 20. |
 | `429`  | Over 60 requests per minute per hook (proposal).                        |
 
-Every delivery is logged (`app_logs`, `kind: "hook"`): time, status, counts, first error, token id. Payloads are not kept unless the hook sets `"keepPayload": true` (7 days, for replay from the hub). Written documents appear live in open pages, like any write.
+Every delivery is logged (`artefact_logs`, `kind: "hook"`): time, status, counts, first error, token id. Payloads are not kept unless the hook sets `"keepPayload": true` (7 days, for replay from the hub). Written documents appear live in open pages, like any write.
 
 The assistant designs a hook with `capabilities_set` (`set.hooks` plus `testHooks` with a sample payload the owner pasted), reads the mapped documents, publishes, then makes the sender's token with `tokens_create` (`scopes: ["hooks:post"]`, `hooks: ["lifeos/weight"]`).
 
@@ -678,6 +694,7 @@ The assistant designs a hook with `capabilities_set` (`set.hooks` plus `testHook
 3. **Client ID Metadata Documents**: which MCP revision to pin, and whether dynamic registration stays.
 4. **Browser Rendering** cost and limits on the owner's plan; whether screenshots should be off by default.
 5. **Jobs and hooks writing into another app** through an export with `write`: allowed in v1, or local only?
-6. **An assistant in the room** (`kind: "agent"`): a tool to emit to and observe an app's room.
+6. **An assistant in the room** (`kind: "agent"`): presence is emitted by the Worker on each mutating call (concept.md §10); a tool to emit to and observe a room is still open.
 7. **Resource visibility per client**: measure which clients read resources without being asked, and trim the inlined excerpts if they all do.
 8. **Every figure marked proposal**, to measure.
+9. **Tool count as kinds grow**: kind tools listed only for installed kinds; if clients degrade with many tools, fold them into one `kind_call { artefact, op, args }` described by `guide` ([concept.md](concept.md#18-open-questions)).

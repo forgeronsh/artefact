@@ -2,7 +2,7 @@
 
 > Status: proposal (December 13, 2026), to be validated. It derives from [`brief.md`](brief.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`data-model.md`](data-model.md). The transport choice is argued in [DEC-0004](decisions/DEC-0004-realtime-transport.md).
 
-Every `onSnapshot` in a artefact page is live. A page opens **one WebSocket** to its app's `AppStore` Durable Object and multiplexes every subscription, every write and the room over it. The `AppStore` holds the socket with the Hibernation API, so an open page that does nothing costs no Durable Object duration.
+Every `onSnapshot` in a artefact page is live. A page opens **one WebSocket** to its app's `ArtefactStore` Durable Object and multiplexes every subscription, every write and the room over it. The `ArtefactStore` holds the socket with the Hibernation API, so an open page that does nothing costs no Durable Object duration.
 
 ## End to end
 
@@ -11,7 +11,7 @@ sequenceDiagram
   participant P as Page (SDK)
   participant C as IndexedDB cache
   participant W as Worker
-  participant S as AppStore (DO)
+  participant S as ArtefactStore (DO)
   P->>C: read cached snapshots of the 27 queries
   C-->>P: deliver with fromCache: true
   P->>W: GET /_artefact/ws (Upgrade, app session cookie)
@@ -56,7 +56,7 @@ JSON text frames, one message per frame, schemas in `packages/contract` (`wire.t
 
 ### Subscriptions by query
 
-A subscription is a document path or a query (`collection`, `where`, `orderBy`, `limit`), as in the artifact `db`. The `AppStore`:
+A subscription is a document path or a query (`collection`, `where`, `orderBy`, `limit`), as in the artifact `db`. The `ArtefactStore`:
 
 1. Validates it with `packages/core` (grammar, filter limits). An invalid one gets `error` at once, as the artifact's error callback does.
 2. Stores it in the `subscriptions` table (`conn_id`, `sub_id`, `spec`, `cursor`), so it survives hibernation. Only `conn_id` and the principal (a few hundred bytes) go in the socket's attachment (`serializeAttachment`, size limit believed 2 KB, **UNVERIFIED**): 27 queries would not fit there, a table does.
@@ -126,7 +126,7 @@ On an app's own origin (not in path mode), the SDK keeps an IndexedDB database p
 
 The `room` capability copies the artifact's: `emit(topic, data)`, `on(topic, fn)`, `presence(patch)`, `onPeers(fn)`, `join(name)` returning a room with the same calls and `leave()`. Nothing persists; messages may drop; late joiners get presence, not past messages.
 
-- **Where**: in the same `AppStore`, over the same socket. A room is a socket tag (`room:<name>`) given at `acceptWebSocket` or on `room.join`. Fan-out uses `getWebSockets("room:<name>")`, which works after hibernation. Tags are fixed at accept time (**UNVERIFIED**); if so, joining a room later is tracked in the attachment and the `subscriptions` table instead, and fan-out filters `getWebSockets()`.
+- **Where**: in the same `ArtefactStore`, over the same socket. A room is a socket tag (`room:<name>`) given at `acceptWebSocket` or on `room.join`. Fan-out uses `getWebSockets("room:<name>")`, which works after hibernation. Tags are fixed at accept time (**UNVERIFIED**); if so, joining a room later is tracked in the attachment and the `subscriptions` table instead, and fan-out filters `getWebSockets()`.
 - **Presence state** is kept in the socket's attachment when small (under 1 KB), otherwise in an in-memory map restored as empty after a wake (clients resend presence on `hello`). Presence is no authority: it is what the page said.
 - **Topics**: as in the artifact, event topics are open to `admin` and up by default; `artefact.json` opens a topic to `interact` (`{ room: { topics: { move: "interact" } } }`). `view` never emits.
 - **Agents**: an MCP client can `emit` to a room through the API (`POST /api/v1/apps/:app/room/:room/emit`) with `kind: "agent"`, which is how the assistant could nudge an open page. Not a v1 priority.
@@ -152,7 +152,7 @@ Cost model (Cloudflare pricing as published in 2025; current figures **UNVERIFIE
 - LifeOS estimate: 3 devices, 27 subscriptions each, 300 writes a day: about 10,000 incoming messages a month (500 billed requests) and a few minutes of duration. Far inside the included amounts.
 - A page left open on a wall display: one socket, hibernated between writes, no cost while idle.
 
-What breaks first if an app is shared widely (not a v1 case): one `AppStore` is single-threaded; fan-out to thousands of sockets per write would take visible time. The answer then is a separate `Room` object per room and read replicas of subscriptions, which the protocol does not prevent.
+What breaks first if an app is shared widely (not a v1 case): one `ArtefactStore` is single-threaded; fan-out to thousands of sockets per write would take visible time. The answer then is a separate `Room` object per room and read replicas of subscriptions, which the protocol does not prevent.
 
 ## Writes from MCP and the API
 
@@ -160,7 +160,7 @@ What breaks first if an app is shared widely (not a v1 case): one `AppStore` is 
 sequenceDiagram
   participant AI as MCP client
   participant W as Worker (/mcp)
-  participant S as AppStore
+  participant S as ArtefactStore
   participant P1 as Page on phone
   participant P2 as Page on laptop
   AI->>W: data_write [update tasks/t9 ifVersion 4]
@@ -172,12 +172,12 @@ sequenceDiagram
   W-->>AI: result
 ```
 
-There is one write path. An MCP write, an API call, an ingestion hook, a job and a page write all end in `AppStore.write`, so every open page updates within one round trip of the commit, and the change feed records who wrote (`actor`: the grant, token, hook or job id). The hub shows recent changes per app from the same feed.
+There is one write path. An MCP write, an API call, an ingestion hook, a job and a page write all end in `ArtefactStore.write`, so every open page updates within one round trip of the commit, and the change feed records who wrote (`actor`: the grant, token, hook or job id). The hub shows recent changes per app from the same feed.
 
 Publishing a new version is not a data change: the Worker tells the store (RPC `versionChanged`), which sends a `version` message on every socket. The SDK fires `artefact:update` on `window`; the page decides whether to reload. Rules from the new manifest apply to the next call, and subscriptions the new rules hide end with `revoked`, as in the artifact ("the rules in force are those of the version readers are served").
 
 ## Testing
 
 - `packages/core` (matching, diffing, ordering, rules) is tested in plain vitest, without workerd.
-- The `AppStore` is tested with `@cloudflare/vitest-pool-workers` (real SQLite and WebSockets in Miniflare): subscribe, write, resume with and without a usable cursor, hibernation (the pool can evict objects; the exact helper is **UNVERIFIED**), rule changes.
+- The `ArtefactStore` is tested with `@cloudflare/vitest-pool-workers` (real SQLite and WebSockets in Miniflare): subscribe, write, resume with and without a usable cursor, hibernation (the pool can evict objects; the exact helper is **UNVERIFIED**), rule changes.
 - `templates/lifeos` runs in a headless browser against `wrangler dev`: 27 subscriptions, a write from the page, a write through MCP, both pages updated.
