@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>An engine for personal HTML apps with data, realtime and MCP on Cloudflare</strong><br />
-  <sub>Your own artifacts: apps written by your assistant, living on your Cloudflare account.</sub>
+  <sub>Your own artefacts: apps written by your assistant, living on your Cloudflare account.</sub>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## About
 
-artefact is an engine you deploy to your own Cloudflare account in one command. It hosts small HTML apps, the data they keep and live updates between their viewers, and exposes an MCP server through which an assistant such as Claude builds, edits, previews and operates them. A hub, installable on a phone, shows your apps, their versions, their data and who can reach them. It copies the contract of Claude artifacts, and adds what they lack: your data on your account, access from outside, scheduled jobs, any MCP client. It is not a multi-tenant platform, a framework or a visual editor.
+artefact is an engine you deploy to your own Cloudflare account in one command. It hosts small HTML apps, the data they keep and live updates between their viewers, and exposes an MCP server through which an assistant such as Claude builds, edits, previews and operates them. A hub, installable on a phone, shows your apps, their history, their data and who can reach them. It copies the contract of Claude artifacts, and adds what they lack: your data on your account, access from outside, scheduled jobs, any MCP client. It is not a multi-tenant platform, a framework or a visual editor.
 
 Status: design. The thesis is in the [white paper](docs/white-paper.md), the layout in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

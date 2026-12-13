@@ -4,8 +4,8 @@
 Standard library only, so it runs on any machine and in CI. The field is seeded by the name,
 so each project gets its own pattern and the same name always gives the same banner.
 
-    python3 scripts/banner.py "my-project"            # writes assets/banner.svg and assets/banner.png
-    python3 scripts/banner.py "my-project" --out docs/assets
+    python3 scripts/banner.py "artefact"            # writes assets/banner.svg and assets/banner.png
+    python3 scripts/banner.py "artefact" --out docs/assets
 """
 import argparse
 import hashlib
