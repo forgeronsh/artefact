@@ -23,6 +23,31 @@ module.exports = {
       from: { path: "^apps/worker/src/" },
       to: { dependencyTypes: ["core"] },
     },
+    {
+      // The contract is the leaf every other package and app builds on: npm `zod` only (a type
+      // import of nothing else), never another project of the repository.
+      name: "contract-is-a-leaf",
+      severity: "error",
+      from: { path: "^packages/contract/src/", pathNot: "\\.test\\.ts$" },
+      to: { pathNot: "^packages/contract/", dependencyTypesNot: ["npm"] },
+    },
+    {
+      name: "contract-uses-only-zod",
+      severity: "error",
+      from: { path: "^packages/contract/src/", pathNot: "\\.test\\.ts$" },
+      to: {
+        dependencyTypes: [
+          "npm",
+          "npm-dev",
+          "npm-peer",
+          "npm-optional",
+          "npm-bundled",
+          "npm-no-pkg",
+          "npm-unknown",
+        ],
+        pathNot: "node_modules/zod/",
+      },
+    },
   ],
   options: {
     doNotFollow: { path: "(^|/)(node_modules|dist)/" },

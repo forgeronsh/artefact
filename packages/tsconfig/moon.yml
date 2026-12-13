@@ -5,4 +5,4 @@ language: json
 
 workspace:
   inheritedTasks:
-    exclude: ["typecheck"]
+    exclude: ["typecheck", "test"]

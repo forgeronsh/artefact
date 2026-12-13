@@ -1,6 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["**/dist/**", "**/.wrangler/**", "assets/**"],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.wrangler/**",
+    "assets/**",
+    "spikes/**",
+    "prototype/**",
+    "templates/**"
+  ],
   "plugins": ["typescript", "import", "vitest"],
   "categories": { "correctness": "error" }
 }

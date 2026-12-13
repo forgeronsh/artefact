@@ -23,9 +23,19 @@
         "hono": "4.13.16",
       },
       "devDependencies": {
-        "@cloudflare/workers-types": "5.20261110.1",
         "@artefact/tsconfig": "workspace:*",
+        "@cloudflare/workers-types": "5.20261110.1",
         "wrangler": "4.160.0",
+      },
+    },
+    "packages/contract": {
+      "name": "@artefact/contract",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@artefact/tsconfig": "workspace:*",
       },
     },
     "packages/core": {
@@ -41,6 +51,14 @@
     },
   },
   "packages": {
+    "@artefact/contract": ["@artefact/contract@workspace:packages/contract"],
+
+    "@artefact/core": ["@artefact/core@workspace:packages/core"],
+
+    "@artefact/tsconfig": ["@artefact/tsconfig@workspace:packages/tsconfig"],
+
+    "@artefact/worker": ["@artefact/worker@workspace:apps/worker"],
+
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.0", "", {}, "sha512-jxQYkj8dSIzc0cD6cMMNdOc1UVjqSqu8BZdor5s8cGjW2I8BjODt/kWPVdY+u9zj3ms75Q5qaZgnxUad83+eAg=="],
 
     "@cloudflare/unenv-preset": ["@cloudflare/unenv-preset@2.16.2", "", { "peerDependencies": { "unenv": "2.0.0-rc.24", "workerd": ">1.20260305.0 <2.0.0-0" }, "optionalPeers": ["workerd"] }, "sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ=="],
@@ -116,12 +134,6 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.28.2", "", { "os": "win32", "cpu": "ia32" }, "sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
-
-    "@artefact/core": ["@artefact/core@workspace:packages/core"],
-
-    "@artefact/tsconfig": ["@artefact/tsconfig@workspace:packages/tsconfig"],
-
-    "@artefact/worker": ["@artefact/worker@workspace:apps/worker"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
