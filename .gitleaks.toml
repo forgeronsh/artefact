@@ -6,3 +6,7 @@
 # paths = ['''^tests/fixtures/''']
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "The wire tests use a made-up idempotency key, which looks like an API key to the generic rule"
+paths = ['''^packages/contract/src/wire\.test\.ts$''']

@@ -33,7 +33,7 @@ describe("client messages", () => {
           { op: "set", path: "meals/m_77", data: { kcal: 500 } },
           { op: "delete", path: "meals/m_1", ifVersion: 3 },
         ],
-        idempotencyKey: "0123456789abcdef",
+        idempotencyKey: "retry-token-0001-test",
       },
       { type: "room.join", room: "main" },
       { type: "room.leave", room: "main" },
